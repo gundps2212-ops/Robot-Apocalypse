@@ -1,7 +1,7 @@
 name: Graphics validation
 on:
   push:
-    branches: [feat/playable-3d-prototype]
+    branches: [feat/playable-3d-prototype, feat/v08-campaign-realistic]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
       - run: npm run textures
       - run: npm run graphics:assets
       - run: npm run build
+      - run: if [ -f scripts/navigation-test.mjs ]; then node scripts/navigation-test.mjs; fi
       - run: npm install --no-save --ignore-scripts playwright
       - run: npx playwright install --with-deps chromium
       - run: |
