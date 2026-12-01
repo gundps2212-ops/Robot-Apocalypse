@@ -20,7 +20,7 @@ shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=16;
 const models=new GameModels(scene,shadows);
 scene.imageProcessingConfiguration.toneMappingEnabled=true;scene.imageProcessingConfiguration.exposure=1.15;scene.imageProcessingConfiguration.contrast=1.12;
 let environmentSky:Mesh|null=null;
-try{const hdr=new HDRCubeTexture(new URL("./textures/sunset.hdr",document.baseURI).href,scene,128);hdr.onLoadObservable.addOnce(()=>{scene.environmentTexture=hdr;scene.environmentIntensity=.75;environmentSky=scene.createDefaultSkybox(hdr,true,1000,.12);if(environmentSky){environmentSky.isPickable=false;environmentSky.infiniteDistance=true;environmentSky.applyFog=false;}});}catch(e){console.warn("HDRI unavailable",e)}
+try{const hdr=new HDRCubeTexture(new URL("./textures/sunset.hdr",document.baseURI).href,scene,matchMedia("(pointer:coarse)").matches?128:256);hdr.onLoadObservable.addOnce(()=>{scene.environmentTexture=hdr;scene.environmentIntensity=.75;environmentSky=scene.createDefaultSkybox(hdr,true,1000,.025);if(environmentSky){environmentSky.isPickable=false;environmentSky.infiniteDistance=true;environmentSky.applyFog=false;}});}catch(e){console.warn("HDRI unavailable",e)}
 
 const glow=new GlowLayer("emissive",scene);glow.intensity=.35;
 const mat=(name:string,color:Color3,emissive?:Color3)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color;m.specularColor=new Color3(.16,.21,.28);if(emissive)m.emissiveColor=emissive;return m};
