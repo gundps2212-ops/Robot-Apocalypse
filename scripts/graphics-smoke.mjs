@@ -6,10 +6,10 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173/',{waitUntil:'domcontentloaded'});
  await page.locator('#start').waitFor({timeout:120000});
- await page.waitForFunction(()=>!document.querySelector('#start')?.disabled,{timeout:120000});
+ await page.waitForFunction(()=>!document.querySelector('#start')?.disabled,undefined,{timeout:120000});
  await page.locator('#qualitySelect').selectOption('medium');
  await page.locator('#start').click();
- await page.waitForFunction(()=>document.querySelector('#menu')?.classList.contains('hidden'),{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#menu')?.classList.contains('hidden'),undefined,{timeout:30000});
  await page.keyboard.down('w');await page.waitForTimeout(500);await page.keyboard.up('w');
  await page.keyboard.down('Space');await page.waitForTimeout(500);await page.keyboard.up('Space');
  await mkdir('test-results',{recursive:true});
