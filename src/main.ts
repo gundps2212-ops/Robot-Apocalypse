@@ -344,7 +344,9 @@ const navX=(i:number)=>NAV_ORIGIN+(i%NAV_SIDE)*NAV_STEP;
 const navZ=(i:number)=>NAV_ORIGIN+Math.floor(i/NAV_SIDE)*NAV_STEP;
 function navClear(ax:number,az:number,bx:number,bz:number){
  if(collides(bx,bz))return false;
+ const minX=Math.min(ax,bx),maxX=Math.max(ax,bx),minZ=Math.min(az,bz),maxZ=Math.max(az,bz);
  for(const b of blockers){
+  if(b.x+b.w/2+.5<minX||b.x-b.w/2-.5>maxX||b.z+b.d/2+.5<minZ||b.z-b.d/2-.5>maxZ)continue;
   let lo=0,hi=1;
   const bounds=[[ax,bx-ax,b.x-b.w/2-.5,b.x+b.w/2+.5],[az,bz-az,b.z-b.d/2-.5,b.z+b.d/2+.5]];
   for(const [p,d,min,max] of bounds){
@@ -469,9 +471,36 @@ $("scopeStatus").addEventListener("click",toggleScope);$("newMission").addEventL
 $("buySkin").addEventListener("click",()=>{const i=Number($<HTMLSelectElement>("skinSelect").value);if(!profile.owned.includes(i)){if(profile.coins<skins[i].cost){$("shopMessage").textContent="Not enough coins";return}profile.coins-=skins[i].cost;profile.owned.push(i)}profile.skin=i;weaponMat.diffuseColor=Color3.FromHexString(skins[i].color);buildGun();saveProfile(profile);refreshShop();$("shopMessage").textContent=skins[i].name+" equipped"});
 refreshShop();buildGun();
 $("cameraMode").addEventListener("click",()=>{firstPerson=!firstPerson;applyCameraMode()});
+// Tactical overview uses the same collision footprints as gameplay.
+const overview=document.createElement("div");overview.style.cssText="position:absolute;inset:0;z-index:15;background:#07101bd9;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#eaf1f8;pointer-events:none";
+const mapTitle=document.createElement("strong");mapTitle.textContent="TACTICAL MAP · M TO CLOSE";overview.append(mapTitle);
+const mapCanvas=document.createElement("canvas");mapCanvas.width=480;mapCanvas.height=480;mapCanvas.style.cssText="width:min(76vw,65vh);height:auto;border:1px solid #a4b1ae;box-shadow:0 0 30px #0008";overview.append(mapCanvas);
+const legend=document.createElement("div");legend.textContent="▲ PLAYER   ·   RED ROBOTS   ·   GRAY STRUCTURES";legend.style.fontSize="12px";overview.append(legend);$("app").append(overview);
+const openMapButton=document.createElement("button");openMapButton.textContent="MAP / M";openMapButton.style.cssText="position:absolute;right:26px;top:345px;z-index:16;padding:9px 13px;background:#101c29dd;color:#f8d77b;border:1px solid #80949f;border-radius:3px";$("app").append(openMapButton);
+let mapOpen=false;
+function toggleOverview(){if(gameState!=="playing"&&!mapOpen)return;mapOpen=!mapOpen;overview.style.display=mapOpen?"flex":"none";openMapButton.textContent=mapOpen?"CLOSE MAP":"MAP / M";}
+openMapButton.addEventListener("click",toggleOverview);window.addEventListener("keydown",e=>{if(e.code==="KeyM"&&!e.repeat)toggleOverview()});
+const mapCtx=mapCanvas.getContext("2d")!;
+function drawOverview(){
+ if(mapOpen&&gameState!=="playing"){mapOpen=false;overview.style.display="none";openMapButton.textContent="MAP / M";}
+ if(!mapOpen)return;
+ const c=mapCtx,limit=currentMap===0?240:62.5,k=240/limit,px=(x:number)=>240+x*k,pz=(z:number)=>240-z*k;
+ c.fillStyle="#34433a";c.fillRect(0,0,480,480);
+ if(currentMap===0){
+  c.fillStyle="#777b73";c.fillRect(px(-62.5),pz(62.5),125*k,125*k);
+  c.fillStyle="#44504e";c.fillRect(px(-9),0,18*k,480);c.fillRect(0,pz(7.5),480,15*k);
+  for(const x of [-98,98])c.fillRect(px(x-5.5),0,11*k,480);
+  for(const z of [-98,98])c.fillRect(0,pz(z+5.5),480,11*k);
+  c.font="12px sans-serif";c.textAlign="center";c.fillStyle="#e9dfb3";
+  for(const [label,x,z] of [["DOWNTOWN",0,35],["RESIDENTIAL",150,90],["INDUSTRIAL",-157,105],["WOODLAND",164,-110],["FARMLAND",-165,-110]] as [string,number,number][])c.fillText(label,px(x),pz(z));
+ }
+ c.fillStyle="#92989b";for(const b of blockers)c.fillRect(px(b.x-b.w/2),pz(b.z+b.d/2),Math.max(1,b.w*k),Math.max(1,b.d*k));
+ for(const e of enemies){if(!e.alive)continue;c.fillStyle="#ff5151";c.beginPath();c.arc(px(e.root.position.x),pz(e.root.position.z),e.type===3?5:3,0,Math.PI*2);c.fill()}
+ c.save();c.translate(px(playerRoot.position.x),pz(playerRoot.position.z));c.rotate(yaw);c.fillStyle="#ffdb57";c.beginPath();c.moveTo(0,-9);c.lineTo(6,6);c.lineTo(-6,6);c.closePath();c.fill();c.restore();
+}
 const radar=$<HTMLCanvasElement>("radar");const rc=radar.getContext("2d")!;
 function drawRadar(){rc.clearRect(0,0,128,128);rc.fillStyle="#08101dcc";rc.beginPath();rc.arc(64,64,63,0,Math.PI*2);rc.fill();rc.strokeStyle="#8ca0a5";rc.stroke();rc.strokeStyle="#ffffff22";rc.beginPath();rc.arc(64,64,32,0,Math.PI*2);rc.stroke();for(const e of enemies){if(!e.alive)continue;const dx=e.root.position.x-playerRoot.position.x,dz=e.root.position.z-playerRoot.position.z;const x=64+(dx*Math.cos(yaw)-dz*Math.sin(yaw))*1.4,y=64-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*1.4;if(Math.hypot(x-64,y-64)>59)continue;rc.fillStyle=e.type===3?"#ffad34":"#ff403e";rc.beginPath();rc.arc(x,y,e.type===3?5:3,0,Math.PI*2);rc.fill()}rc.fillStyle="#ffde66";rc.beginPath();rc.moveTo(64,55);rc.lineTo(59,69);rc.lineTo(69,69);rc.closePath();rc.fill()}
 const deploy=$<HTMLButtonElement>("start");deploy.disabled=true;deploy.textContent="LOADING MODELS…";models.load(message=>{deploy.textContent=message}).then(()=>{soldierVisual=models.attach("soldier",playerRoot,playerParts,2.25);currentMap=-1;buildMap(0);buildGun();applyCameraMode();const missing=["soldier","robot","ar","boss"].filter(k=>!models.has(k as ModelKind));$("assetStatus").textContent=missing.length?"Missing art: "+missing.join(", ")+" — run npm run assets":"Detailed art pack loaded";}).catch(console.warn).finally(()=>{deploy.disabled=false;deploy.textContent="DEPLOY SOLDIER"});
-engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tick(dt);shotVisuals.tick(dt);camera.fov=Scalar.Lerp(camera.fov,visualFov,1-Math.exp(-dt*14));visualRecoil*=Math.exp(-dt*18);if(gunVisual){gunVisual.pivot.position.z=-visualRecoil}scene.render();drawRadar();quality.update(gameState==="playing")});
+engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tick(dt);shotVisuals.tick(dt);camera.fov=Scalar.Lerp(camera.fov,visualFov,1-Math.exp(-dt*14));visualRecoil*=Math.exp(-dt*18);if(gunVisual){gunVisual.pivot.position.z=-visualRecoil}scene.render();drawRadar();drawOverview();quality.update(gameState==="playing")});
 window.addEventListener("resize",()=>engine.resize());
 updateUI();
