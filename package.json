@@ -40,7 +40,8 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "CREDITS.md"
     ],
     "win": {
       "target": [
