@@ -1,4 +1,4 @@
-import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, UniversalCamera, TransformNode, AbstractMesh, Mesh, Ray, KeyboardEventTypes, GlowLayer, ParticleSystem, Texture, Scalar, DynamicTexture, HDRCubeTexture, PBRMaterial, ShaderMaterial } from "@babylonjs/core";
+import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, UniversalCamera, TransformNode, AbstractMesh, Mesh, Ray, KeyboardEventTypes, GlowLayer, ParticleSystem, Texture, Scalar, DynamicTexture, HDRCubeTexture, PBRMaterial, ShaderMaterial, VertexBuffer, VertexData } from "@babylonjs/core";
 import "./style.css";
 import { GameModels, type ModelKind } from "./models";
 import { VisualQuality, dressWorld, ShotVisuals } from "./graphics";
@@ -68,7 +68,7 @@ const pavement=mat("weathered pavement",new Color3(.46,.43,.38)),curb=mat("curb 
 pavement.specularColor.set(.04,.04,.04);curb.specularColor.set(.02,.02,.02);marking.specularColor.set(.01,.01,.01);glass.specularColor.set(.25,.28,.31);
 loadSurface(pavement,"wall",6);
 const CITY_SIZE=480,CITY_LIMIT=235,ARENA_LIMIT=59;
-const ground=MeshBuilder.CreateGround("ground",{width:125,height:125},scene);ground.material=concrete;ground.receiveShadows=true;
+const ground=MeshBuilder.CreateGround("ground",{width:125,height:125,subdivisions:120,updatable:true},scene);ground.material=concrete;ground.receiveShadows=true;
 const centerRoad=MeshBuilder.CreateGround("main road",{width:18,height:125},scene);centerRoad.position.y=.012;centerRoad.material=road;centerRoad.receiveShadows=true;
 const crossRoad=MeshBuilder.CreateGround("cross road",{width:125,height:15},scene);crossRoad.position.y=.017;crossRoad.material=road;crossRoad.receiveShadows=true;
 const blockers:{x:number,z:number,w:number,d:number}[]=[];
@@ -81,9 +81,10 @@ function surfacePBR(name:string,file:string,repeat:number,color:Color3,metallic:
  for(const kind of ["diff","normal"]){const t=new Texture(new URL("./textures/"+file+"-"+kind+".webp",document.baseURI).href,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE,()=>{t.uScale=repeat;t.vScale=repeat;t.anisotropicFilteringLevel=4;if(kind==="diff"){m.albedoTexture=t}else{t.level=.8;m.bumpTexture=t}},()=>{t.dispose()});}
  return m;
 }
+function idlessRepeat(){return 85}
 const pbrRoad=surfacePBR("weathered asphalt","road",24,new Color3(.85,.83,.80),0,.94);
 const pbrConcrete=surfacePBR("weathered concrete ground","wall",32,new Color3(.83,.80,.75),0,.91);
-const pbrForest=surfacePBR("forest ground","forest",28,new Color3(.84,.91,.73),0,.97);
+const pbrForest=surfacePBR("forest ground","forest",idlessRepeat(),new Color3(.84,.91,.73),0,.97);
 const pbrSand=surfacePBR("desert stone and soil","forest",30,new Color3(.92,.73,.48),0,.99);
 const pbrBase=surfacePBR("industrial concrete floor","wall",25,new Color3(.52,.56,.60),0,.84);
 const pbrStructure=surfacePBR("steel cladding","metal",2,new Color3(.59,.64,.68),.55,.56);
@@ -125,11 +126,32 @@ function addIndustrialDetail(id:number,base:AbstractMesh[]){
 }
 
 // Expanded connected city, with collidable districts and merged static meshes.
+// Gentle traversable hills in the outskirts. All streets and downtown stay level.
+function smoothstep(a:number,b:number,x:number){const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
+function cityElevation(x:number,z:number){
+ const edge=smoothstep(65,105,Math.max(Math.abs(x),Math.abs(z)));
+ const roads=smoothstep(10,24,Math.min(Math.abs(x),Math.abs(z),Math.abs(Math.abs(x)-98),Math.abs(Math.abs(z)-98)));
+ const districts=z>0?smoothstep(100,155,z):x<0?smoothstep(205,232,Math.max(-x,-z)):1;
+ const hills=3.8+2.3*Math.sin(x*.028+z*.016)+1.8*Math.cos(z*.041-x*.014)+.8*Math.sin(x*.075+z*.049);
+ return Math.max(0,hills)*edge*roads*districts;
+}
+function elevation(x:number,z:number){return currentMap===0?cityElevation(x,z):0}
+function fitTerrain(id:number){
+ const scale=id===0?CITY_SIZE/125:1;
+ const p=ground.getVerticesData(VertexBuffer.PositionKind)!;
+ const ix=ground.getIndices()!;
+ for(let i=0;i<p.length;i+=3)p[i+1]=id===0?cityElevation(p[i]*scale,p[i+2]*scale):0;
+ // Compute normals in world proportions for the expanded XZ geometry.
+ const world=Array.from(p);for(let i=0;i<world.length;i+=3){world[i]*=scale;world[i+2]*=scale}
+ const n:number[]=[];VertexData.ComputeNormals(world,ix,n);
+ for(let i=0;i<n.length;i+=3){const x=n[i]*scale,y=n[i+1],z=n[i+2]*scale,l=Math.hypot(x,y,z)||1;n[i]=x/l;n[i+1]=y/l;n[i+2]=z/l}
+ ground.updateVerticesData(VertexBuffer.PositionKind,p,true);ground.updateVerticesData(VertexBuffer.NormalKind,n);
+}
 function buildCityOutskirts(){
  const batches=new Map<StandardMaterial|PBRMaterial,Mesh[]>();
  const batch=(b:Mesh,m:StandardMaterial|PBRMaterial)=>{b.material=m;b.isPickable=false;const list=batches.get(m)||[];list.push(b);batches.set(m,list);return b};
  const add=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial|PBRMaterial,solid=false)=>{
-  const b=batch(MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene),m);b.position.set(x,y,z);
+  const b=batch(MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene),m);b.position.set(x,y+cityElevation(x,z),z);
   if(solid)blockers.push({x,z,w,d});return b;
  };
  let seed=91847;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
@@ -161,10 +183,10 @@ function buildCityOutskirts(){
   const x=115+rnd()*100,z=-115-rnd()*100,h=3.6+rnd()*5;
   if(blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;
   const trunk=batch(MeshBuilder.CreateCylinder("woodland trunk",{height:h,diameterTop:.16,diameterBottom:.6,tessellation:7},scene),bark);
-  trunk.position.set(x,h/2,z);blockers.push({x,z,w:.75,d:.75});
+  trunk.position.set(x,h/2+cityElevation(x,z),z);blockers.push({x,z,w:.75,d:.75});
   for(let j=0;j<3;j++){
    const crown=batch(MeshBuilder.CreateSphere("woodland canopy",{diameter:1,segments:6},scene),leaves);
-   crown.position.set(x+(rnd()-.5)*1.8,h-.5+j*.5,z+(rnd()-.5)*1.8);crown.scaling.set(3.2+rnd()*2,2.1+rnd()*2,3.2+rnd()*2);
+   crown.position.set(x+(rnd()-.5)*1.8,h-.5+j*.5+cityElevation(x,z),z+(rnd()-.5)*1.8);crown.scaling.set(3.2+rnd()*2,2.1+rnd()*2,3.2+rnd()*2);
   }
  }
  for(let i=0;i<18;i++)add("field crop row",-121-i*4.9,.07,-163,1.65,.14,86,i%3?leaves:grass);
@@ -174,19 +196,19 @@ function buildCityOutskirts(){
   if(Math.max(Math.abs(x),Math.abs(z))<70||Math.abs(x)<12||Math.abs(z)<10||Math.abs(Math.abs(x)-98)<9||Math.abs(Math.abs(z)-98)<9||blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;
   if(x<-110&&z<-110)continue;
   const rock=batch(MeshBuilder.CreateSphere("weathered boulder",{diameter:1,segments:5},scene),concrete);const size=.55+rnd()*1.35;
-  rock.position.set(x,size*.27,z);rock.scaling.set(size,size*.65,size*.85);rock.rotation.y=rnd()*6.28;if(size>1.2)blockers.push({x,z,w:size,d:size});
+  rock.position.set(x,size*.27+cityElevation(x,z),z);rock.scaling.set(size,size*.65,size*.85);rock.rotation.y=rnd()*6.28;if(size>1.2)blockers.push({x,z,w:size,d:size});
  }
  for(const [material,meshes] of batches){
   const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.name="outskirts "+material.name;merged.material=material;merged.isPickable=false;merged.receiveShadows=true;}
  }
 }
-function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.scaling.set(id===0?CITY_SIZE/125:1,1,id===0?CITY_SIZE/125:1);centerRoad.scaling.z=id===0?CITY_SIZE/125:1;crossRoad.scaling.x=id===0?CITY_SIZE/125:1;ground.material=[pbrForest,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===0?.0022:id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.88,.73);sun.intensity=id===4?1.7:2.0;sky.intensity=id>=3?.65:.85;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
+function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.scaling.set(id===0?CITY_SIZE/125:1,1,id===0?CITY_SIZE/125:1);fitTerrain(id);centerRoad.scaling.z=id===0?CITY_SIZE/125:1;crossRoad.scaling.x=id===0?CITY_SIZE/125:1;ground.material=[pbrForest,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=id===0?new Color3(.66,.75,.83):color;scene.fogDensity=id===0?.0018:id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.93,.80);sun.intensity=id===4?1.7:2.65;sky.intensity=id>=3?.65:.64;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
 function placeProp(kind:ModelKind,x:number,z:number,size:number,rotation:number){const root=new TransformNode(kind+" prop",scene);root.position.set(x,0,z);root.rotation.y=rotation;const visual=models.attach(kind,root,[],size,"prop");if(!visual){root.dispose();return false}propVisuals.push({root,visual});return true}
 function cover(x:number,z:number,w:number,h:number,d:number,m:StandardMaterial){box("cover",x,h/2,z,w,h,d,m);blockers.push({x,z,w,d})}
 if(id===0){buildCityOutskirts();for(let i=-5;i<=5;i++){if(i===0)continue;
  for(const side of [-1,1]){
  const x=side*(17+Math.abs((i*7)%8));const z=i*11;
- const h=7+Math.abs((i*13)%17);
+ const h=side===1?5+Math.abs((i*7)%11):8+Math.abs((i*13)%18);
  box("ruined building",x,h/2,z,9,h,8,facade);
  blockers.push({x,z,w:11,d:10});
  for(let j=1;j<h/3;j++){box("floor ledge",x,j*3,z,9.3,.18,8.3,metal,false);for(let k=-1;k<=1;k++){box("street facing window",x-side*4.53,j*3,z+k*2.4,.09,1.7,1.45,enemyDark,false)}}
@@ -246,7 +268,7 @@ for(let i=0;i<24;i++){
 // Visual-only mesh details. Existing blockers are intentionally untouched.
 const architecture=scene.meshes.filter(m=>!before.has(m));
 for(const m of architecture){if(m.name==="ruined building")m.material=pbrFacade;else if(m.name==="cover"&&id<3)m.material=pbrCladding;}
-dressWorld(scene,shadows,id===4?3:id,architecture.filter((m):m is Mesh=>m instanceof Mesh));
+dressWorld(scene,shadows,id===4?3:id,architecture.filter((m):m is Mesh=>m instanceof Mesh),elevation);
 addIndustrialDetail(id,architecture);
 const propMeshes=new Set(propVisuals.flatMap(p=>p.root.getChildMeshes()));mapMeshes=scene.meshes.filter(m=>!before.has(m)&&!propMeshes.has(m)&&m!==environmentSky);}
 buildMap(0);
@@ -272,7 +294,7 @@ function addCoins(n:number){profile.coins+=n;profile.best=Math.max(profile.best,
 type Visual=ReturnType<GameModels["attach"]>;
 let soldierVisual:Visual;
 const enemies:{root:TransformNode;parts:Mesh[];hp:number;speed:number;attack:number;type:number;alive:boolean;visual:Visual}[]=[];
-function robot(x:number,z:number,type:number){const root=new TransformNode("combat robot",scene);root.position.set(x,0,z);const parts:Mesh[]=[];
+function robot(x:number,z:number,type:number){const root=new TransformNode("combat robot",scene);root.position.set(x,elevation(x,z),z);const parts:Mesh[]=[];
 const rb=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial)=>{const b=box(name,x,y,z,w,h,d,m);b.parent=root;parts.push(b);return b};
 const scale=type===3?3.2:type===2?1.55:type===1?.83:type===5?.62:1;root.scaling.setAll(scale);
 rb("robot body",0,1.25,0,.75,.79,.5,enemyMat);parts.push(rounded("chest armor",root,0,1.46,.14,.94,.58,.64,enemyMat));rb("glowing reactor",0,1.42,.48,.19,.21,.05,red);rb("head",0,2,0,.68,.48,.55,enemyDark);
@@ -307,7 +329,7 @@ shotVisuals.fire(origin.add(dir.scale(.65)));visualRecoil=.07;
 const tracer=MeshBuilder.CreateLines("tracer",{points:[origin,origin.add(dir.scale(22))]},scene);tracer.color=new Color3(1,.67,.18);setTimeout(()=>tracer.dispose(),55);
 let hitTarget:typeof enemies[number]|undefined;let hitDistance=Infinity;
 for(const e of enemies){if(!e.alive)continue;const radius=e.type===3?3.4:e.type===2?1.7:e.type===5?.85:1.05;const center=e.root.position.add(new Vector3(0,1.3*(e.type===3?3.2:e.type===2?1.55:e.type===5?.62:1),0));const along=Vector3.Dot(center.subtract(origin),dir);if(along<0||along>weapons[weaponIndex].range)continue;const near=origin.add(dir.scale(along));if(Vector3.Distance(near,center)<radius&&along<hitDistance){hitTarget=e;hitDistance=along}}
-if(hitTarget&&!blockers.some(b=>{for(let d=0;d<hitDistance;d+=.5){const p=origin.add(dir.scale(d));if(p.y<6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)return true}return false})){hitTarget.hp-=weapons[weaponIndex].damage;const flash=MeshBuilder.CreateSphere("impact",{diameter:.25},scene);flash.position=origin.add(dir.scale(hitDistance));flash.material=orange;setTimeout(()=>flash.dispose(),75);if(hitTarget.hp<=0){hitTarget.alive=false;kills++;score+=hitTarget.type===3?1000:hitTarget.type===2?250:100;addCoins(hitTarget.type===3?100:hitTarget.type===2?25:10);hitTarget.visual?.dispose();hitTarget.parts.forEach(p=>p.dispose());hitTarget.root.dispose();toast("+ "+(hitTarget.type===2?250:100)+" // ROBOT DESTROYED")}}
+if(hitTarget&&!blockers.some(b=>{for(let d=0;d<hitDistance;d+=.5){const p=origin.add(dir.scale(d));if(p.y-elevation(p.x,p.z)<6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)return true}return false})){hitTarget.hp-=weapons[weaponIndex].damage;const flash=MeshBuilder.CreateSphere("impact",{diameter:.25},scene);flash.position=origin.add(dir.scale(hitDistance));flash.material=orange;setTimeout(()=>flash.dispose(),75);if(hitTarget.hp<=0){hitTarget.alive=false;kills++;score+=hitTarget.type===3?1000:hitTarget.type===2?250:100;addCoins(hitTarget.type===3?100:hitTarget.type===2?25:10);hitTarget.visual?.dispose();hitTarget.parts.forEach(p=>p.dispose());hitTarget.root.dispose();toast("+ "+(hitTarget.type===2?250:100)+" // ROBOT DESTROYED")}}
 updateUI()}
 function collides(x:number,z:number){const limit=currentMap===0?CITY_LIMIT:ARENA_LIMIT;if(Math.abs(x)>limit||Math.abs(z)>limit)return true;return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.5&&Math.abs(z-b.z)<b.d/2+.5)}
 window.addEventListener("keydown",e=>{keys.add(e.code);if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyR")reload();if(e.code==="Escape")pause();if(e.code==="KeyQ"&&!e.repeat&&gameState==="playing")toggleScope();if(/^Digit[1-5]$/.test(e.code)&&!e.repeat&&gameState==="playing")switchWeapon(Number(e.code.slice(-1))-1);if(e.code==="KeyV"&&!e.repeat){firstPerson=!firstPerson;applyCameraMode()}});
@@ -423,7 +445,7 @@ const speed=(keys.has("ShiftLeft")||keys.has("ShiftRight")||sprint?8.1:5.3)*dt;
 const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,dz=(Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed;
 if(!collides(playerRoot.position.x+dx,playerRoot.position.z))playerRoot.position.x+=dx;
 if(!collides(playerRoot.position.x,playerRoot.position.z+dz))playerRoot.position.z+=dz;
-playerRoot.rotation.y=yaw;soldierVisual?.animate(size>.05);soldierVisual?.ground();const palm=soldierVisual?.hand();if(palm){playerRoot.computeWorldMatrix(true);const local=Vector3.TransformCoordinates(palm,playerRoot.getWorldMatrix().clone().invert());weaponRoot.position.copyFrom(local.add(new Vector3(0,.025,[.20,.14,.24,.29,.10][weaponIndex]))); }for(let i=0;i<legs.length;i++)legs[i].rotation.x=size>.05?Math.sin(performance.now()*.012+i*Math.PI)*.48:0;
+playerRoot.position.y=elevation(playerRoot.position.x,playerRoot.position.z);playerRoot.rotation.y=yaw;soldierVisual?.animate(size>.05);soldierVisual?.ground();const palm=soldierVisual?.hand();if(palm){playerRoot.computeWorldMatrix(true);const local=Vector3.TransformCoordinates(palm,playerRoot.getWorldMatrix().clone().invert());weaponRoot.position.copyFrom(local.add(new Vector3(0,.025,[.20,.14,.24,.29,.10][weaponIndex]))); }for(let i=0;i<legs.length;i++)legs[i].rotation.x=size>.05?Math.sin(performance.now()*.012+i*Math.PI)*.48:0;
 const back=new Vector3(-Math.sin(yaw)*3.8+Math.cos(yaw)*1.10,2.45-pitch*2,-Math.cos(yaw)*3.8-Math.sin(yaw)*1.10);
 const goal=playerRoot.position.add(firstPerson||aiming?new Vector3(0,1.9,0):back);camera.position=firstPerson||aiming?goal:Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
 camera.setTarget(playerRoot.position.add(new Vector3(Math.sin(yaw)*9,1.55+Math.sin(pitch)*9,Math.cos(yaw)*9)));
@@ -434,7 +456,7 @@ for(const e of enemies){
  const ranges=[11,2.4,13,17,19,15],stop=[8,1.55,10,13,15,11],damage=[5,10,9,17,7,4],cooldown=[2.3,1.1,2.7,2.2,1.7,2.1];
  const ranged=e.type!==1;let dx=p.x-r.x,dz=p.z-r.z,dist=Math.hypot(dx,dz);
  let clear=robotLOS(r.x,r.z,p.x,p.z),moving=false;
- r.y=e.type===5?.95+Math.sin(performance.now()*.004)*.25:.045;
+ r.y=elevation(r.x,r.z)+(e.type===5?.95+Math.sin(performance.now()*.004)*.25:.045);
  if(dist>stop[e.type]||!clear){
   const goal=navGoal(r.x,r.z,p.x,p.z,e.root);
   if(goal){let vx=goal.x-r.x,vz=goal.z-r.z;const len=Math.hypot(vx,vz);
@@ -447,7 +469,7 @@ for(const e of enemies){
    }
   }
  }
- dx=p.x-r.x;dz=p.z-r.z;dist=Math.hypot(dx,dz);clear=robotLOS(r.x,r.z,p.x,p.z);
+ r.y=elevation(r.x,r.z)+(e.type===5?.95+Math.sin(performance.now()*.004)*.25:.045);dx=p.x-r.x;dz=p.z-r.z;dist=Math.hypot(dx,dz);clear=robotLOS(r.x,r.z,p.x,p.z);
  e.attack=Math.max(0,e.attack-dt);
  if(!moving||clear)e.root.rotation.y=Math.atan2(dx,dz);
  e.visual?.animate(moving);e.visual?.ground();
