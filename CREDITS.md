@@ -27,3 +27,10 @@ The upstream README also identifies fallback weapon mesh sources including Quate
 
 ## Release note
 The pinned downloads and model rendering have not been tested on a physical target device in this session. Commercial licensing and attribution require a final per-file review. No BGMI or Free Fire artwork is included. Prototype coin balances are not real money and must not be used to accept payments.
+
+## v0.8 optional environment props
+
+- Poly Haven `barrel_03` — Serhii Khromov, CC0: https://polyhaven.com/a/barrel_03
+- Poly Haven `tree_stump_01` — Rob Tuytel, CC0: https://polyhaven.com/a/tree_stump_01
+- Poly Haven `utility_box_01` — CC0: https://polyhaven.com/a/utility_box_01
+- GLB copies from pinned CC0-Public-Domain-Models archive: https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/77343cac874f06b73d16ad0063339df7c9ca254c . Downloads are validated for self-contained GLB format; runtime visual review remains pending.
