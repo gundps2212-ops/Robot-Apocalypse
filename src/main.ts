@@ -1,5 +1,6 @@
 import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, UniversalCamera, TransformNode, AbstractMesh, Mesh, Ray, KeyboardEventTypes, GlowLayer, ParticleSystem, Texture, Scalar, DynamicTexture } from "@babylonjs/core";
 import "./style.css";
+import { GameModels } from "./models";
 
 const $ = <T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const canvas=$<HTMLCanvasElement>("game");
@@ -14,6 +15,7 @@ const sun=new DirectionalLight("sun",new Vector3(-.6,-1,.5),scene);
 sun.position=new Vector3(20,35,-24);sun.intensity=2.0;sun.diffuse=new Color3(1,.77,.51);
 const shadows=new ShadowGenerator(1024,sun);
 shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=16;
+const models=new GameModels(scene,shadows);
 const glow=new GlowLayer("emissive",scene);glow.intensity=.35;
 const mat=(name:string,color:Color3,emissive?:Color3)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color;m.specularColor=new Color3(.16,.21,.28);if(emissive)m.emissiveColor=emissive;return m};
 const concrete=mat("concrete",new Color3(.22,.28,.32)),road=mat("road",new Color3(.105,.135,.17)),metal=mat("metal",new Color3(.2,.27,.34)),armor=mat("soldier armor",new Color3(.13,.26,.31)),skin=mat("visor",new Color3(.12,.45,.65),new Color3(.02,.15,.24)),enemyMat=mat("enemy metal",new Color3(.32,.35,.4)),enemyDark=mat("enemy dark",new Color3(.13,.16,.22)),red=mat("red sensors",new Color3(.9,.06,.04),new Color3(1,.035,.015)),orange=mat("beacon",new Color3(.8,.23,.03),new Color3(.85,.17,.025));
@@ -54,36 +56,49 @@ for(const x of [-.19,.19]){part("backpack light",playerRoot,x,1.48,-.46,.06,.36,
 const legs:Mesh[]=[];
 for(const side of [-1,1]){playerParts.push(rounded("shoulder",playerRoot,side*.39,1.62,0,.34,.35,.36,armor),rounded("upper arm",playerRoot,side*.43,1.43,.12,.24,.45,.25,cloth),rounded("forearm",playerRoot,side*.36,1.35,.43,.22,.25,.46,armor));legs.push(rounded("leg",playerRoot,side*.19,.65,0,.32,.96,.34,cloth));playerParts.push(legs[legs.length-1]);part("boot",playerRoot,side*.19,.15,.07,.29,.28,.47,black)}
 part("rifle receiver",playerRoot,.32,1.42,.58,.16,.22,.63,enemyDark);part("rifle barrel",playerRoot,.32,1.45,1.06,.065,.065,.54,metal);part("magazine",playerRoot,.32,1.23,.58,.12,.28,.17,black);
-const enemies:{root:TransformNode;parts:Mesh[];hp:number;speed:number;attack:number;type:number;alive:boolean}[]=[];
+type Visual=ReturnType<GameModels["attach"]>;
+let soldierVisual:Visual;
+const enemies:{root:TransformNode;parts:Mesh[];hp:number;speed:number;attack:number;type:number;alive:boolean;visual:Visual}[]=[];
 function robot(x:number,z:number,type:number){const root=new TransformNode("combat robot",scene);root.position.set(x,0,z);const parts:Mesh[]=[];
 const rb=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial)=>{const b=box(name,x,y,z,w,h,d,m);b.parent=root;parts.push(b);return b};
-const scale=type===2?1.55:type===1?.83:1;root.scaling.setAll(scale);
+const scale=type===3?3.2:type===2?1.55:type===1?.83:1;root.scaling.setAll(scale);
 rb("robot body",0,1.25,0,.75,.79,.5,enemyMat);parts.push(rounded("chest armor",root,0,1.46,.14,.94,.58,.64,enemyMat));rb("glowing reactor",0,1.42,.48,.19,.21,.05,red);rb("head",0,2,0,.68,.48,.55,enemyDark);
 rb("robot eyes",0,2.04,.295,.47,.12,.06,red);
 for(const side of [-1,1]){parts.push(rounded("shoulder armor",root,side*.56,1.62,0,.43,.4,.45,enemyMat));rb("robot arm",side*.67,1.25,.04,.25,.73,.27,enemyDark);parts.push(rounded("knee joint",root,side*.26,.62,.15,.34,.34,.34,enemyDark));rb("robot leg",side*.26,.52,0,.34,1,.37,enemyMat)}
 if(type===2){rb("heavy cannon",.82,1.43,.5,.33,.32,1.5,metal);rb("heavy core",0,1.25,.34,.23,.23,.08,red)}
-const e={root,parts,hp:type===2?170:type===1?55:90,speed:type===2?1.7:type===1?3.3:2.35,attack:0,type,alive:true};enemies.push(e);return e}
+const visual=models.attach("robot",root,parts,2.2);const e={root,parts,hp:type===3?650:type===2?170:type===1?55:90,speed:type===3?1.2:type===2?1.7:type===1?3.3:2.35,attack:0,type,alive:true,visual};enemies.push(e);return e}
 let gameState:"menu"|"playing"|"paused"|"dead"="menu";
-let health=100,ammo=30,reserve=180,kills=0,score=0,wave=1,fireTimer=0,reloadTimer=0,spawnTimer=0,yaw=0,pitch=0,sprint=false;
+let heldFire=false,firstPerson=false;let health=100,ammo=30,reserve=180,kills=0,score=0,wave=1,fireTimer=0,reloadTimer=0,spawnTimer=0,yaw=0,pitch=0,sprint=false;
 const keys=new Set<string>();const move={x:0,y:0};let touchFiring=false,joystickPointer=-1,aimPointer=-1,lastAim={x:0,y:0};
 function toast(t:string){$("toast").textContent=t;window.setTimeout(()=>{if($("toast").textContent===t)$("toast").textContent=""},1800)}
 function updateUI(){$("wave").textContent="WAVE "+wave;$("kills").textContent="KILLS "+kills;$("score").textContent="SCORE "+score;$("healthText").textContent=Math.ceil(health)+" / 100";$("healthFill").style.width=health+"%";$("ammo").innerHTML=ammo+' <small>/ '+reserve+'</small>';$("reloadStatus").textContent=reloadTimer>0?"RELOADING...":""}
-function spawnWave(){const count=Math.min(5+wave*2,24);for(let i=0;i<count;i++){const a=(Math.PI*2*i/count)+Math.random()*.5,d=22+Math.random()*17;robot(playerRoot.position.x+Math.sin(a)*d,playerRoot.position.z+Math.cos(a)*d,wave>=3&&i%7===0?2:i%3===0?1:0)}toast("WAVE "+wave+" // INCOMING HOSTILES")}
-function start(){for(const e of enemies){e.parts.forEach(p=>p.dispose());e.root.dispose()}enemies.length=0;health=100;ammo=30;reserve=180;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
+function spawnWave(){
+ for(let i=enemies.length-1;i>=0;i--)if(!enemies[i].alive)enemies.splice(i,1);
+ const count=Math.min(5+wave*2,20);for(let i=0;i<count;i++){
+ let x=0,z=0,found=false;
+ for(let t=0;t<60;t++){const a=Math.random()*Math.PI*2,d=18+Math.random()*23;x=playerRoot.position.x+Math.sin(a)*d;z=playerRoot.position.z+Math.cos(a)*d;if(!collides(x,z)&&enemies.every(e=>Vector3.Distance(e.root.position,new Vector3(x,0,z))>3)){found=true;break}}
+ if(found)robot(x,z,wave%5===0&&i===0?3:wave>=2&&i%6===0?2:i%3===0?1:0)
+ }
+ if(!enemies.some(e=>e.alive))robot(0,playerRoot.position.z>0?-20:20,0);
+ toast(wave%5===0?"BOSS WAVE "+wave:"WAVE "+wave+" // INCOMING HOSTILES")
+}
+function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;health=100;ammo=30;reserve=180;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
 function pause(){if(gameState==="playing"){gameState="paused";$("menu").classList.remove("hidden");$("start").textContent="RESUME GAME";$("menu").querySelector("h1")!.innerHTML='GAME <em>PAUSED</em>';document.exitPointerLock?.()}else if(gameState==="paused"){gameState="playing";$("menu").classList.add("hidden");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}}
 function reload(){if(reloadTimer>0||ammo===30||reserve<=0||gameState!=="playing")return;reloadTimer=1.5;toast("RELOADING")}
 function shoot(){if(gameState!=="playing"||fireTimer>0||reloadTimer>0)return;if(ammo<=0){reload();return}ammo--;fireTimer=.11;
 const origin=playerRoot.position.add(new Vector3(0,1.55,0));
-const dir=new Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+const aimRay=camera.getForwardRay(65);const aimPoint=aimRay.origin.add(aimRay.direction.scale(35));
+const dir=aimPoint.subtract(origin).normalize();
 const tracer=MeshBuilder.CreateLines("tracer",{points:[origin,origin.add(dir.scale(22))]},scene);tracer.color=new Color3(1,.67,.18);setTimeout(()=>tracer.dispose(),55);
 let hitTarget:typeof enemies[number]|undefined;let hitDistance=Infinity;
-for(const e of enemies){if(!e.alive)continue;const radius=e.type===2?1.7:1.05;const center=e.root.position.add(new Vector3(0,1.3*(e.type===2?1.55:1),0));const along=Vector3.Dot(center.subtract(origin),dir);if(along<0||along>65)continue;const near=origin.add(dir.scale(along));if(Vector3.Distance(near,center)<radius&&along<hitDistance){hitTarget=e;hitDistance=along}}
-if(hitTarget){hitTarget.hp-=34;const flash=MeshBuilder.CreateSphere("impact",{diameter:.25},scene);flash.position=origin.add(dir.scale(hitDistance));flash.material=orange;setTimeout(()=>flash.dispose(),75);if(hitTarget.hp<=0){hitTarget.alive=false;kills++;score+=hitTarget.type===2?250:100;hitTarget.parts.forEach(p=>p.dispose());hitTarget.root.dispose();toast("+ "+(hitTarget.type===2?250:100)+" // ROBOT DESTROYED")}}
+for(const e of enemies){if(!e.alive)continue;const radius=e.type===3?3.4:e.type===2?1.7:1.05;const center=e.root.position.add(new Vector3(0,1.3*(e.type===3?3.2:e.type===2?1.55:1),0));const along=Vector3.Dot(center.subtract(origin),dir);if(along<0||along>65)continue;const near=origin.add(dir.scale(along));if(Vector3.Distance(near,center)<radius&&along<hitDistance){hitTarget=e;hitDistance=along}}
+if(hitTarget&&!blockers.some(b=>{for(let d=0;d<hitDistance;d+=.5){const p=origin.add(dir.scale(d));if(p.y<6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)return true}return false})){hitTarget.hp-=34;const flash=MeshBuilder.CreateSphere("impact",{diameter:.25},scene);flash.position=origin.add(dir.scale(hitDistance));flash.material=orange;setTimeout(()=>flash.dispose(),75);if(hitTarget.hp<=0){hitTarget.alive=false;kills++;score+=hitTarget.type===2?250:100;hitTarget.visual?.dispose();hitTarget.parts.forEach(p=>p.dispose());hitTarget.root.dispose();toast("+ "+(hitTarget.type===2?250:100)+" // ROBOT DESTROYED")}}
 updateUI()}
 function collides(x:number,z:number){if(Math.abs(x)>59||Math.abs(z)>59)return true;return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.5&&Math.abs(z-b.z)<b.d/2+.5)}
-window.addEventListener("keydown",e=>{keys.add(e.code);if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyR")reload();if(e.code==="Escape")pause()});
+window.addEventListener("keydown",e=>{keys.add(e.code);if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyR")reload();if(e.code==="Escape")pause();if(e.code==="KeyV"&&!e.repeat){firstPerson=!firstPerson;applyCameraMode()}});
 window.addEventListener("keyup",e=>keys.delete(e.code));
-canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&gameState==="playing"){if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();else shoot()}});
+canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&gameState==="playing"){if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();else{heldFire=true;shoot()}}});
+window.addEventListener("pointerup",()=>heldFire=false);window.addEventListener("blur",()=>{heldFire=false;touchFiring=false;keys.clear();if(gameState==="playing")pause()});
 window.addEventListener("mousemove",e=>{if(document.pointerLockElement===canvas&&gameState==="playing"){yaw+=e.movementX*.0025;pitch=Scalar.Clamp(pitch-e.movementY*.002,-.45,.8)}});
 $("start").addEventListener("click",()=>{if(gameState==="paused"){gameState="playing";$("menu").classList.add("hidden");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}else start()});
 $("pause").addEventListener("click",pause);
@@ -105,7 +120,7 @@ canvas.addEventListener("pointerup",e=>{if(e.pointerId===aimPointer)aimPointer=-
 canvas.addEventListener("pointercancel",e=>{if(e.pointerId===aimPointer)aimPointer=-1});
 function tick(dt:number){if(gameState!=="playing")return;
 fireTimer=Math.max(0,fireTimer-dt);if(reloadTimer>0){reloadTimer=Math.max(0,reloadTimer-dt);if(reloadTimer===0){const n=Math.min(30-ammo,reserve);ammo+=n;reserve-=n}}
-if(touchFiring||keys.has("Space"))shoot();
+if(heldFire||touchFiring||keys.has("Space"))shoot();
 let forward=(keys.has("KeyW")||keys.has("ArrowUp")?1:0)-(keys.has("KeyS")||keys.has("ArrowDown")?1:0)+move.y;
 let sideways=(keys.has("KeyD")||keys.has("ArrowRight")?1:0)-(keys.has("KeyA")||keys.has("ArrowLeft")?1:0)+move.x;
 const size=Math.hypot(forward,sideways);if(size>1){forward/=size;sideways/=size}
@@ -113,15 +128,20 @@ const speed=(keys.has("ShiftLeft")||keys.has("ShiftRight")||sprint?8.1:5.3)*dt;
 const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,dz=(Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed;
 if(!collides(playerRoot.position.x+dx,playerRoot.position.z))playerRoot.position.x+=dx;
 if(!collides(playerRoot.position.x,playerRoot.position.z+dz))playerRoot.position.z+=dz;
-playerRoot.rotation.y=yaw;for(let i=0;i<legs.length;i++)legs[i].rotation.x=size>.05?Math.sin(performance.now()*.012+i*Math.PI)*.48:0;
+playerRoot.rotation.y=yaw;soldierVisual?.animate(size>.05);for(let i=0;i<legs.length;i++)legs[i].rotation.x=size>.05?Math.sin(performance.now()*.012+i*Math.PI)*.48:0;
 const back=new Vector3(-Math.sin(yaw)*4.3-Math.cos(yaw)*1.15,2.7-pitch*2,-Math.cos(yaw)*4.3+Math.sin(yaw)*1.15);
-const goal=playerRoot.position.add(back);camera.position=Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
+const goal=playerRoot.position.add(firstPerson?new Vector3(0,1.9,0):back);camera.position=firstPerson?goal:Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
 camera.setTarget(playerRoot.position.add(new Vector3(Math.sin(yaw)*9,1.55+Math.sin(pitch)*9,Math.cos(yaw)*9)));
-for(const e of enemies){if(!e.alive)continue;const delta=playerRoot.position.subtract(e.root.position),dist=delta.length();
-if(dist>1.7){const moveStep=e.speed*dt;if(dist>0){const dir=delta.scale(1/dist),nx=e.root.position.x+dir.x*moveStep,nz=e.root.position.z+dir.z*moveStep;if(!collides(nx,nz)){e.root.position.x=nx;e.root.position.z=nz}else if(!collides(nx,e.root.position.z)){e.root.position.x=nx}else if(!collides(e.root.position.x,nz)){e.root.position.z=nz}}}
-e.root.rotation.y=Math.atan2(delta.x,delta.z);e.attack-=dt;if(dist<2.3&&e.attack<=0){health=Math.max(0,health-(e.type===2?24:11));e.attack=1.15;if(health===0){gameState="dead";$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='MISSION <em>FAILED</em>';$("start").textContent="REDEPLOY SOLDIER";document.exitPointerLock?.()}}}
+for(const e of enemies){if(!e.alive)continue;const delta=playerRoot.position.subtract(e.root.position),dist=delta.length();e.visual?.animate(dist>2.3);
+if(dist>1.7){const moveStep=e.speed*dt;if(dist>0){const dir=delta.scale(1/dist);for(const other of enemies){if(other===e||!other.alive)continue;const away=e.root.position.subtract(other.root.position);const d=away.length();if(d>.01&&d<2.4)dir.addInPlace(away.scale((2.4-d)*.9/d))}dir.normalize();const nx=e.root.position.x+dir.x*moveStep,nz=e.root.position.z+dir.z*moveStep;if(!collides(nx,nz)){e.root.position.x=nx;e.root.position.z=nz}else if(!collides(nx,e.root.position.z)){e.root.position.x=nx}else if(!collides(e.root.position.x,nz)){e.root.position.z=nz}}}
+e.root.rotation.y=Math.atan2(delta.x,delta.z);e.attack-=dt;if(dist<(e.type===3?4.8:2.3)&&e.attack<=0){health=Math.max(0,health-(e.type===3?30:e.type===2?24:11));e.attack=1.15;if(health===0){gameState="dead";$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='MISSION <em>FAILED</em>';$("start").textContent="REDEPLOY SOLDIER";document.exitPointerLock?.()}}}
 if(enemies.every(e=>!e.alive)){spawnTimer+=dt;if(spawnTimer>2.6){wave++;spawnTimer=0;health=Math.min(100,health+25);reserve+=90;spawnWave()}}
 updateUI()}
-engine.runRenderLoop(()=>{tick(Math.min(engine.getDeltaTime()/1000,.05));scene.render()});
+function applyCameraMode(){if(soldierVisual){for(const n of playerRoot.getChildren())if(n.name==="soldier visual"&&n instanceof TransformNode)n.setEnabled(!firstPerson)}else for(const m of playerParts)m.setEnabled(!firstPerson)}
+$("cameraMode").addEventListener("click",()=>{firstPerson=!firstPerson;applyCameraMode()});
+const radar=$<HTMLCanvasElement>("radar");const rc=radar.getContext("2d")!;
+function drawRadar(){rc.clearRect(0,0,128,128);rc.fillStyle="#08101dcc";rc.beginPath();rc.arc(64,64,63,0,Math.PI*2);rc.fill();rc.strokeStyle="#8ca0a5";rc.stroke();rc.strokeStyle="#ffffff22";rc.beginPath();rc.arc(64,64,32,0,Math.PI*2);rc.stroke();for(const e of enemies){if(!e.alive)continue;const dx=e.root.position.x-playerRoot.position.x,dz=e.root.position.z-playerRoot.position.z;const x=64+(dx*Math.cos(yaw)-dz*Math.sin(yaw))*1.4,y=64-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*1.4;if(Math.hypot(x-64,y-64)>59)continue;rc.fillStyle=e.type===3?"#ffad34":"#ff403e";rc.beginPath();rc.arc(x,y,e.type===3?5:3,0,Math.PI*2);rc.fill()}rc.fillStyle="#ffde66";rc.beginPath();rc.moveTo(64,55);rc.lineTo(59,69);rc.lineTo(69,69);rc.closePath();rc.fill()}
+const deploy=$<HTMLButtonElement>("start");deploy.disabled=true;deploy.textContent="LOADING MODELS…";models.load().then(()=>{soldierVisual=models.attach("soldier",playerRoot,playerParts.filter(m=>!m.name.startsWith("rifle")&&m.name!=="magazine"),2.25);applyCameraMode();}).catch(console.warn).finally(()=>{deploy.disabled=false;deploy.textContent="DEPLOY SOLDIER"});
+engine.runRenderLoop(()=>{tick(Math.min(engine.getDeltaTime()/1000,.05));scene.render();drawRadar()});
 window.addEventListener("resize",()=>engine.resize());
 updateUI();
