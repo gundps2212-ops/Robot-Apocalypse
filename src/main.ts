@@ -76,20 +76,32 @@ function box(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m
 let mapMeshes:AbstractMesh[]=[];let currentMap=-1;const propVisuals:{root:TransformNode;visual:NonNullable<ReturnType<GameModels["attach"]>>}[]=[];
 const sand=mat("sand",new Color3(.58,.41,.24)),grass=mat("forest floor",new Color3(.19,.26,.13)),bark=mat("bark",new Color3(.28,.19,.12)),leaves=mat("foliage",new Color3(.21,.36,.15)),baseFloor=mat("base floor",new Color3(.15,.22,.28));
 loadSurface(grass,"forest",28);
-function surfacePBR(name:string,file:string,repeat:number,color:Color3,metallic:number,roughness:number){
+function surfacePBR(name:string,file:string,repeat:number,color:Color3,metallic:number,roughness:number,realFile=file){
  const m=new PBRMaterial(name,scene);m.albedoColor=color;m.metallic=metallic;m.roughness=roughness;
- for(const kind of ["diff","normal"]){const t=new Texture(new URL("./textures/"+file+"-"+kind+".webp",document.baseURI).href,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE,()=>{t.uScale=repeat;t.vScale=repeat;t.anisotropicFilteringLevel=4;if(kind==="diff"){m.albedoTexture=t}else{t.level=.8;m.bumpTexture=t}},()=>{t.dispose()});}
+ const supported=["road","wall","forest","brick"].includes(realFile);
+ function texture(kind:string,premium:boolean){
+  const url=new URL("./textures/"+(premium?"real-"+realFile+"-"+kind+".jpg":file+"-"+kind+".webp"),document.baseURI).href;
+  const t=new Texture(url,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE,()=>{
+   t.uScale=repeat;t.vScale=repeat;t.anisotropicFilteringLevel=8;
+   if(kind==="diff"){m.albedoTexture=t}
+   else if(kind==="normal"){t.gammaSpace=false;t.level=.75;m.bumpTexture=t}
+   else if(kind==="rough"){t.gammaSpace=false;m.metallicTexture=t;m.useRoughnessFromMetallicTextureAlpha=false;m.useRoughnessFromMetallicTextureGreen=true;m.useMetallnessFromMetallicTextureBlue=false;}
+   else if(kind==="ao"){t.gammaSpace=false;m.ambientTexture=t;m.ambientTextureStrength=.65;}
+  },()=>{t.dispose();if(premium&&(kind==="diff"||kind==="normal"))texture(kind,false)});
+ }
+ texture("diff",supported);texture("normal",supported);
+ if(supported){texture("rough",true);texture("ao",true)}
  return m;
 }
-function idlessRepeat(){return 85}
 const pbrRoad=surfacePBR("weathered asphalt","road",24,new Color3(.85,.83,.80),0,.94);
 const pbrConcrete=surfacePBR("weathered concrete ground","wall",32,new Color3(.83,.80,.75),0,.91);
-const pbrForest=surfacePBR("forest ground","forest",idlessRepeat(),new Color3(.84,.91,.73),0,.97);
+const pbrForest=surfacePBR("forest ground","forest",28,new Color3(.84,.91,.73),0,.97);
+const pbrCityTerrain=surfacePBR("open city terrain","forest",100,new Color3(.84,.93,.78),0,.98);
 const pbrSand=surfacePBR("desert stone and soil","forest",30,new Color3(.92,.73,.48),0,.99);
 const pbrBase=surfacePBR("industrial concrete floor","wall",25,new Color3(.52,.56,.60),0,.84);
 const pbrStructure=surfacePBR("steel cladding","metal",2,new Color3(.59,.64,.68),.55,.56);
 const pbrCladding=surfacePBR("concrete cladding","wall",2,new Color3(.72,.70,.67),0,.86);
-const pbrFacade=surfacePBR("urban masonry","facade",2,new Color3(.88,.85,.82),0,.84);
+const pbrFacade=surfacePBR("urban masonry","facade",2,new Color3(.88,.85,.82),0,.84,"brick");
 centerRoad.material=pbrRoad;crossRoad.material=pbrRoad;
 const industrialTrim=mat("industrial beams",new Color3(.24,.28,.30)),industrialPanel=mat("equipment panels",new Color3(.38,.42,.44)),industrialGlass=mat("tinted glass",new Color3(.09,.15,.19)),hazardPaint=mat("hazard paint",new Color3(.77,.49,.13));
 industrialTrim.specularColor.set(.3,.3,.3);industrialGlass.specularColor.set(.45,.45,.45);
@@ -202,7 +214,7 @@ function buildCityOutskirts(){
   const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.name="outskirts "+material.name;merged.material=material;merged.isPickable=false;merged.receiveShadows=true;}
  }
 }
-function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.scaling.set(id===0?CITY_SIZE/125:1,1,id===0?CITY_SIZE/125:1);fitTerrain(id);centerRoad.scaling.z=id===0?CITY_SIZE/125:1;crossRoad.scaling.x=id===0?CITY_SIZE/125:1;ground.material=[pbrForest,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=id===0?new Color3(.66,.75,.83):color;scene.fogDensity=id===0?.0018:id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.93,.80);sun.intensity=id===4?1.7:2.65;sky.intensity=id>=3?.65:.64;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
+function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.scaling.set(id===0?CITY_SIZE/125:1,1,id===0?CITY_SIZE/125:1);fitTerrain(id);centerRoad.scaling.z=id===0?CITY_SIZE/125:1;crossRoad.scaling.x=id===0?CITY_SIZE/125:1;ground.material=[pbrCityTerrain,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=id===0?new Color3(.66,.75,.83):color;scene.fogDensity=id===0?.0018:id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.93,.80);sun.intensity=id===4?1.7:2.65;sky.intensity=id>=3?.65:.64;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
 function placeProp(kind:ModelKind,x:number,z:number,size:number,rotation:number){const root=new TransformNode(kind+" prop",scene);root.position.set(x,0,z);root.rotation.y=rotation;const visual=models.attach(kind,root,[],size,"prop");if(!visual){root.dispose();return false}propVisuals.push({root,visual});return true}
 function cover(x:number,z:number,w:number,h:number,d:number,m:StandardMaterial){box("cover",x,h/2,z,w,h,d,m);blockers.push({x,z,w,d})}
 if(id===0){buildCityOutskirts();for(let i=-5;i<=5;i++){if(i===0)continue;
@@ -447,7 +459,7 @@ if(!collides(playerRoot.position.x+dx,playerRoot.position.z))playerRoot.position
 if(!collides(playerRoot.position.x,playerRoot.position.z+dz))playerRoot.position.z+=dz;
 playerRoot.position.y=elevation(playerRoot.position.x,playerRoot.position.z);playerRoot.rotation.y=yaw;soldierVisual?.animate(size>.05);soldierVisual?.ground();const palm=soldierVisual?.hand();if(palm){playerRoot.computeWorldMatrix(true);const local=Vector3.TransformCoordinates(palm,playerRoot.getWorldMatrix().clone().invert());weaponRoot.position.copyFrom(local.add(new Vector3(0,.025,[.20,.14,.24,.29,.10][weaponIndex]))); }for(let i=0;i<legs.length;i++)legs[i].rotation.x=size>.05?Math.sin(performance.now()*.012+i*Math.PI)*.48:0;
 const back=new Vector3(-Math.sin(yaw)*3.8+Math.cos(yaw)*1.10,2.45-pitch*2,-Math.cos(yaw)*3.8-Math.sin(yaw)*1.10);
-const goal=playerRoot.position.add(firstPerson||aiming?new Vector3(0,1.9,0):back);camera.position=firstPerson||aiming?goal:Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
+const goal=playerRoot.position.add(firstPerson||aiming?new Vector3(0,1.9,0):back);goal.y=Math.max(goal.y,elevation(goal.x,goal.z)+.7);camera.position=firstPerson||aiming?goal:Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
 camera.setTarget(playerRoot.position.add(new Vector3(Math.sin(yaw)*9,1.55+Math.sin(pitch)*9,Math.cos(yaw)*9)));
 refreshNav(dt);
 for(const e of enemies){
