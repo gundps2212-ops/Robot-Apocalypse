@@ -1,4 +1,4 @@
-# ROBOT APOCALYPSE — v0.5.0 release candidate prototype
+# ROBOT APOCALYPSE — v0.5.1 development build
 
 Code-only Babylon.js / TypeScript game, standalone Windows and Android packaging setup. No Unity or Unreal editor.
 
@@ -30,3 +30,7 @@ See BUILD.md for Windows EXE and Android instructions. No native binaries are co
 ## Release status
 
 Release candidate prototype, not a finished commercial release. Build/runtime and native packaging need testing. Photo-realistic models, full animation and detailed environmental meshes are still required; photo-scanned surface textures alone do not reproduce the reference art. Real payments require platform billing, validated purchase receipts and secure entitlements, not localStorage. Do not accept payments using this prototype. 
+
+## v0.5.1 model and environment fix
+
+Run `npm run textures` again. The pinned ambientCG CC0 textures now include asphalt, concrete, facade, forest floor and metal (color and normal maps), and the Poly Haven CC0 Bambanani Sunset HDRI by Dimitrios Savva and Jarod Guest. Source: https://github.com/cktang88/3d-fps/tree/130ac2a5c856401ec36e7d35afcfefe40c5801f4/public/assets . The loader selects Sentinel for mech idle and standing aim clips for the soldier, periodically corrects posed mesh floor height, and tracks the right hand for weapon positioning. Full animation, grip alignment, CPU performance and build still require device testing. The environments still use largely procedural geometry and do not meet a guaranteed BGMI or Free Fire visual target.
