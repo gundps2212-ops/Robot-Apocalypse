@@ -1,40 +1,32 @@
-# ROBOT APOCALYPSE
+# ROBOT APOCALYPSE — v0.3.0 development alpha
 
-A code-only 3D third-person robot survival shooter built with Babylon.js, TypeScript and Vite. No Unity or Unreal Engine.
+Code-only 3D survival shooter (Babylon.js, TypeScript, Vite). No Unity/Unreal editor.
 
-## Playable prototype
+## Run
 
-- Third-person soldier in a ruined city with shadows and emissive robotic eyes
-- Robot types: Scout, Assault, Heavy
-- Enemy pursuit, attacks, enemy waves, shooting, reload, health and score
-- Desktop keyboard and mouse; mobile joystick and action buttons
-- Pause, restart, sprint and health/ammo rewards between waves
+Node.js 22 LTS recommended.
 
-## Local setup
-
-Install Node.js 20.19+ or Node 22.12+, then:
-
-```bash
+```powershell
 npm install
+npm run assets
+npm run build
 npm run dev
 ```
 
-Open the address shown by Vite (typically http://localhost:5173).
+Assets command downloads optional stylized GLBs. Missing files fall back to procedural meshes. See ASSETS.md for sources and license review. This does NOT reproduce the photorealistic concept image.
 
-To build web assets:
+PC: WASD, mouse, hold left click to fire, R reload, Shift sprint, V FPS/TPS, Esc pause.
+Mobile: joystick, right-side drag to aim, fire/reload/run buttons, camera toggle.
+Robot types and periodic scaled boss wave, enemy radar, score, ammo and health.
 
-```bash
-npm run build
-```
+## Installable applications
 
-## Controls
+Windows local app: npm run desktop
+Windows installer/portable: npm run package:windows
+Android: npm run android:init (once), npm run android:sync, npm run android:open.
 
-PC: WASD to move; mouse to aim; click or Space to shoot; R reload; Shift sprint; Escape pause.
+See BUILD.md for SDK and signing prerequisites. Native packages and current code build have not been verified. No APK/EXE is committed.
 
-Mobile: Left joystick to move; drag on right half to aim; FIRE, Reload and RUN buttons.
+## Release status
 
-## Status and licensing
-
-This is an initial browser prototype, **not** a complete commercial release, Android APK or Windows EXE. Models are simple procedural geometry, not yet high-fidelity human/robot assets. Future work includes optimized animated GLB characters, maps, sounds, AI pathfinding, testing and mobile/desktop packaging.
-
-Copyright reserved by the repository owner. Verify commercial rights before integrating external 3D models, audio or textures.
+Development alpha, not a finished commercial release. Realistic art, multiple maps, campaign, sound, complete animation, performance testing, native build testing and release signing remain. Verify assets and dependencies before distribution. Copyright reserved by repository owner.
