@@ -1,4 +1,4 @@
-import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, UniversalCamera, TransformNode, AbstractMesh, Mesh, Ray, KeyboardEventTypes, GlowLayer, ParticleSystem, Texture, Scalar, DynamicTexture, HDRCubeTexture } from "@babylonjs/core";
+import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, UniversalCamera, TransformNode, AbstractMesh, Mesh, Ray, KeyboardEventTypes, GlowLayer, ParticleSystem, Texture, Scalar, DynamicTexture, HDRCubeTexture, PBRMaterial, ShaderMaterial } from "@babylonjs/core";
 import "./style.css";
 import { GameModels, type ModelKind } from "./models";
 import { VisualQuality, dressWorld, ShotVisuals } from "./graphics";
@@ -42,8 +42,19 @@ shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=16;
 const models=new GameModels(scene,shadows);
 scene.imageProcessingConfiguration.toneMappingEnabled=true;scene.imageProcessingConfiguration.exposure=1.15;scene.imageProcessingConfiguration.contrast=1.12;
 let environmentSky:Mesh|null=null;
-try{const hdr=new HDRCubeTexture(new URL("./textures/sunset.hdr",document.baseURI).href,scene,matchMedia("(pointer:coarse)").matches?128:256);hdr.onLoadObservable.addOnce(()=>{scene.environmentTexture=hdr;environmentSky=scene.createDefaultSkybox(hdr,true,1000,.025);if(environmentSky){environmentSky.isPickable=false;environmentSky.infiniteDistance=true;environmentSky.applyFog=false;}});}catch(e){console.warn("HDRI unavailable",e)}
+try{const hdr=new HDRCubeTexture(new URL("./textures/sunset.hdr",document.baseURI).href,scene,matchMedia("(pointer:coarse)").matches?128:256);hdr.onLoadObservable.addOnce(()=>{scene.environmentTexture=hdr;});}catch(e){console.warn("HDRI unavailable",e)}
 
+// HDRI remains the reflection source; a separate sky avoids the photo's giant power towers.
+const skyDome=new ShaderMaterial("open world sky",scene,{
+ vertexSource:`precision highp float;attribute vec3 position;uniform mat4 worldViewProjection;varying vec3 vDir;void main(){vDir=position;gl_Position=worldViewProjection*vec4(position,1.0);}`,
+ fragmentSource:`precision mediump float;varying vec3 vDir;uniform vec3 horizon;uniform vec3 zenith;uniform vec3 sunlight;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+ void main(){vec3 d=normalize(vDir);float h=max(d.y,0.);vec3 col=mix(horizon,zenith,pow(h,.55));vec2 p=d.xz/max(.16,h+.2)*2.5;float n=noise(p)*.55+noise(p*2.1)*.28+noise(p*4.3)*.12;float cloud=smoothstep(.52,.76,n)*smoothstep(.02,.22,h);col=mix(col,vec3(.89,.90,.92),cloud*.72);float s=max(dot(d,normalize(vec3(.6,.65,-.5))),0.);col+=sunlight*(pow(s,32.)*.17+pow(s,650.)*.65);gl_FragColor=vec4(col,1.);}`
+},{attributes:["position"],uniforms:["worldViewProjection","horizon","zenith","sunlight"]});
+skyDome.backFaceCulling=false;
+environmentSky=MeshBuilder.CreateSphere("world sky dome",{diameter:800,segments:20},scene);environmentSky.material=skyDome;environmentSky.isPickable=false;environmentSky.infiniteDistance=true;environmentSky.applyFog=false;
+skyDome.setColor3("horizon",new Color3(.68,.72,.77));skyDome.setColor3("zenith",new Color3(.20,.43,.68));skyDome.setColor3("sunlight",new Color3(1,.83,.65));
 const glow=new GlowLayer("emissive",scene);glow.intensity=.35;
 const mat=(name:string,color:Color3,emissive?:Color3)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color;m.specularColor=new Color3(.16,.21,.28);if(emissive)m.emissiveColor=emissive;return m};
 const concrete=mat("concrete",new Color3(.22,.28,.32)),road=mat("road",new Color3(.105,.135,.17)),metal=mat("metal",new Color3(.2,.27,.34)),armor=mat("soldier armor",new Color3(.13,.26,.31)),skin=mat("visor",new Color3(.12,.45,.65),new Color3(.02,.15,.24)),enemyMat=mat("enemy metal",new Color3(.32,.35,.4)),enemyDark=mat("enemy dark",new Color3(.13,.16,.22)),red=mat("red sensors",new Color3(.9,.06,.04),new Color3(1,.035,.015)),orange=mat("beacon",new Color3(.8,.23,.03),new Color3(.85,.17,.025));
@@ -64,7 +75,55 @@ function box(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m
 let mapMeshes:AbstractMesh[]=[];let currentMap=-1;const propVisuals:{root:TransformNode;visual:NonNullable<ReturnType<GameModels["attach"]>>}[]=[];
 const sand=mat("sand",new Color3(.58,.41,.24)),grass=mat("forest floor",new Color3(.19,.26,.13)),bark=mat("bark",new Color3(.28,.19,.12)),leaves=mat("foliage",new Color3(.21,.36,.15)),baseFloor=mat("base floor",new Color3(.15,.22,.28));
 loadSurface(grass,"forest",28);
-function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.material=[concrete,sand,grass,baseFloor,baseFloor][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.88,.73);sun.intensity=id===4?1.7:2.0;sky.intensity=id>=3?.65:.85;
+function surfacePBR(name:string,file:string,repeat:number,color:Color3,metallic:number,roughness:number){
+ const m=new PBRMaterial(name,scene);m.albedoColor=color;m.metallic=metallic;m.roughness=roughness;
+ for(const kind of ["diff","normal"]){const t=new Texture(new URL("./textures/"+file+"-"+kind+".webp",document.baseURI).href,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE,()=>{t.uScale=repeat;t.vScale=repeat;t.anisotropicFilteringLevel=4;if(kind==="diff"){m.albedoTexture=t}else{t.level=.8;m.bumpTexture=t}},()=>{t.dispose()});}
+ return m;
+}
+const pbrRoad=surfacePBR("weathered asphalt","road",24,new Color3(.85,.83,.80),0,.94);
+const pbrConcrete=surfacePBR("weathered concrete ground","wall",32,new Color3(.83,.80,.75),0,.91);
+const pbrForest=surfacePBR("forest ground","forest",28,new Color3(.84,.91,.73),0,.97);
+const pbrSand=surfacePBR("desert stone and soil","forest",30,new Color3(.92,.73,.48),0,.99);
+const pbrBase=surfacePBR("industrial concrete floor","wall",25,new Color3(.52,.56,.60),0,.84);
+const pbrStructure=surfacePBR("steel cladding","metal",2,new Color3(.59,.64,.68),.55,.56);
+const pbrCladding=surfacePBR("concrete cladding","wall",2,new Color3(.72,.70,.67),0,.86);
+const pbrFacade=surfacePBR("urban masonry","facade",2,new Color3(.88,.85,.82),0,.84);
+centerRoad.material=pbrRoad;crossRoad.material=pbrRoad;
+const industrialTrim=mat("industrial beams",new Color3(.24,.28,.30)),industrialPanel=mat("equipment panels",new Color3(.38,.42,.44)),industrialGlass=mat("tinted glass",new Color3(.09,.15,.19)),hazardPaint=mat("hazard paint",new Color3(.77,.49,.13));
+industrialTrim.specularColor.set(.3,.3,.3);industrialGlass.specularColor.set(.45,.45,.45);
+const coreGlow=mat("core status lights",new Color3(.8,.16,.05),new Color3(.9,.10,.025));
+function addIndustrialDetail(id:number,base:AbstractMesh[]){
+ if(id<3)return;
+ const batches=new Map<StandardMaterial,Mesh[]>();
+ const add=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial)=>{const mesh=box(name,x,y,z,w,h,d,m,false);mesh.isPickable=false;const list=batches.get(m)||[];list.push(mesh);batches.set(m,list);return mesh};
+ const light=id===4?coreGlow:skin;
+ for(const b of base.filter(m=>m.name==="cover")){
+  if(!(b instanceof Mesh))continue;const p=b.position,bb=b.getBoundingInfo().boundingBox.extendSize;
+  if(bb.y<2)continue;b.material=pbrStructure;
+  const sign=p.x>0?-1:1,faceX=p.x+sign*(bb.x+.035);
+  // Frames, panel seams, loading doors and louvers on the street-facing sides.
+  for(const dz of [-bb.z+.25,bb.z-.25])add("structural beam",faceX,p.y,p.z+dz,.22,bb.y*2,.32,industrialTrim);
+  for(let y=.5;y<bb.y*2-.2;y+=1.15)add("cladding seam",faceX,y,p.z,.075,.06,bb.z*1.9,industrialTrim);
+  add("loading door",faceX+sign*.025,1.55,p.z,.12,3.0,2.7,industrialPanel);
+  for(let y=.4;y<2.9;y+=.28)add("door slat",faceX+sign*.10,y,p.z,.065,.07,2.5,industrialTrim);
+  for(const dz of [-bb.z*.67,bb.z*.67]){
+   add("vent frame",faceX,p.y+.55,p.z+dz,.18,.85,.9,industrialGlass);
+   for(let j=0;j<4;j++)add("vent fin",faceX+sign*.12,p.y+.27+j*.16,p.z+dz,.06,.045,.78,industrialPanel);
+  }
+  add("status strip",faceX+sign*.12,bb.y*2-.3,p.z,.10,.12,bb.z*1.7,light);
+  add("roof cap",p.x,bb.y*2+.15,p.z,bb.x*1.88,.3,bb.z*1.88,industrialTrim);
+  for(const dz of [-bb.z*.45,bb.z*.45])add("roof air handler",p.x,bb.y*2+.48,p.z+dz,1.6,.65,1.1,industrialPanel);
+ }
+ // Flush lane and loading-zone markings, no invisible barriers.
+ for(const side of [-1,1])for(let z=-54;z<57;z+=4){
+  add("industrial edge stripe",side*8.4,.026,z,.11,.014,2.0,hazardPaint);
+  if(z%8===2)add("maintenance joint",side*12,.024,z,5,.013,.06,industrialTrim);
+ }
+ if(id===4){for(let i=0;i<8;i++){const a=i*Math.PI/4;const ring=add("core ring sector",Math.sin(a)*15,.025,Math.cos(a)*15,5,.018,.14,coreGlow);ring.rotation.y=a;}}
+ for(const [m,list] of batches){const merged=Mesh.MergeMeshes(list,true,true);if(merged){merged.material=m;merged.isPickable=false;merged.receiveShadows=true;}}
+}
+
+function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.material=[pbrConcrete,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.88,.73);sun.intensity=id===4?1.7:2.0;sky.intensity=id>=3?.65:.85;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
 function placeProp(kind:ModelKind,x:number,z:number,size:number,rotation:number){const root=new TransformNode(kind+" prop",scene);root.position.set(x,0,z);root.rotation.y=rotation;const visual=models.attach(kind,root,[],size,"prop");if(!visual){root.dispose();return false}propVisuals.push({root,visual});return true}
 function cover(x:number,z:number,w:number,h:number,d:number,m:StandardMaterial){box("cover",x,h/2,z,w,h,d,m);blockers.push({x,z,w,d})}
 if(id===0){for(let i=-5;i<=5;i++){if(i===0)continue;
@@ -119,7 +178,10 @@ for(let i=0;i<8;i++){const x=(i%2?1:-1)*11,z=-48+i*13;if(Math.hypot(x,z)<8||bloc
 // Visual-only props sit within existing obstacle footprints or stay below ankle height.
 if(id===0){for(const b of blockers.filter(b=>b.w===11&&b.d===10).slice(0,10)){placeProp("lamp",b.x+(b.x>0?-4.1:4.1),b.z+3.5,4.5,0);placeProp("tyre",b.x+(b.x>0?-4.7:4.7),b.z-3,.55,0)}}else if(id===2||id===1){for(const b of blockers.filter(b=>id===2?b.w===1:b.w>=4).slice(0,14)){placeProp(id===2?"fern":"rock",b.x,b.z,id===2?.65:.5,0)}}
 // Visual-only mesh details. Existing blockers are intentionally untouched.
-dressWorld(scene,shadows,id,scene.meshes.filter((m):m is Mesh=>m instanceof Mesh&&!before.has(m)));
+const architecture=scene.meshes.filter(m=>!before.has(m));
+for(const m of architecture){if(m.name==="ruined building")m.material=pbrFacade;else if(m.name==="cover"&&id<3)m.material=pbrCladding;}
+dressWorld(scene,shadows,id===4?3:id,architecture.filter((m):m is Mesh=>m instanceof Mesh));
+addIndustrialDetail(id,architecture);
 const propMeshes=new Set(propVisuals.flatMap(p=>p.root.getChildMeshes()));mapMeshes=scene.meshes.filter(m=>!before.has(m)&&!propMeshes.has(m)&&m!==environmentSky);}
 buildMap(0);
 const camera=new UniversalCamera("TPS",new Vector3(0,5,-10),scene);camera.minZ=.1;camera.fov=.93;
