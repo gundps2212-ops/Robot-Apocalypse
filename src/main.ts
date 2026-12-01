@@ -579,8 +579,8 @@ const size=Math.hypot(forward,sideways);if(size>1){forward/=size;sideways/=size}
 if(driving){driveTick(driving,dt,forward,sideways);}else{
 const speed=(keys.has("ShiftLeft")||keys.has("ShiftRight")||sprint?8.1:5.3)*dt;
 const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,dz=(Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed;
-if(!collides(playerRoot.position.x+dx,playerRoot.position.z))playerRoot.position.x+=dx;
-if(!collides(playerRoot.position.x,playerRoot.position.z+dz))playerRoot.position.z+=dz;
+if(!collides(playerRoot.position.x+dx,playerRoot.position.z)&&!cars.some(c=>Math.hypot(c.root.position.x-playerRoot.position.x-dx,c.root.position.z-playerRoot.position.z)<1.65))playerRoot.position.x+=dx;
+if(!collides(playerRoot.position.x,playerRoot.position.z+dz)&&!cars.some(c=>Math.hypot(c.root.position.x-playerRoot.position.x,c.root.position.z-playerRoot.position.z-dz)<1.65))playerRoot.position.z+=dz;
 playerRoot.position.y=elevation(playerRoot.position.x,playerRoot.position.z);playerRoot.rotation.y=yaw;soldierVisual?.animate(size>.05);soldierVisual?.ground();const palm=soldierVisual?.hand();if(palm){playerRoot.computeWorldMatrix(true);const local=Vector3.TransformCoordinates(palm,playerRoot.getWorldMatrix().clone().invert());weaponRoot.position.copyFrom(local.add(new Vector3(0,.025,[.20,.14,.24,.29,.10][weaponIndex]))); }for(let i=0;i<legs.length;i++)legs[i].rotation.x=size>.05?Math.sin(performance.now()*.012+i*Math.PI)*.48:0;
 const back=new Vector3(-Math.sin(yaw)*3.8+Math.cos(yaw)*1.10,2.45-pitch*2,-Math.cos(yaw)*3.8-Math.sin(yaw)*1.10);
 const goal=playerRoot.position.add(firstPerson||aiming?new Vector3(0,1.9,0):back);goal.y=Math.max(goal.y,elevation(goal.x,goal.z)+.7);camera.position=firstPerson||aiming?goal:Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
