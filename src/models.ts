@@ -1,7 +1,7 @@
 import { Scene, SceneLoader, TransformNode, AbstractMesh, AssetContainer, ShadowGenerator, Vector3, Color3, Mesh, PBRMaterial, StandardMaterial } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-export type ModelKind='soldier'|'robot'|'scout'|'heavy'|'boss'|'gunner'|'drone'|'ar'|'smg'|'shotgun'|'sniper'|'pistol'|'car'|'barrier'|'crate'|'lamp'|'tyre'|'fern'|'rock'|'barrel'|'utility'|'stump';
-export const modelKinds:ModelKind[]=['soldier','robot','scout','heavy','boss','gunner','drone','ar','smg','shotgun','sniper','pistol','car','barrier','crate','lamp','tyre','fern','rock','barrel','utility','stump'];
+export type ModelKind='soldier'|'robot'|'scout'|'heavy'|'boss'|'gunner'|'drone'|'ar'|'smg'|'shotgun'|'sniper'|'pistol'|'car'|'barrier'|'crate'|'lamp'|'tyre'|'fern'|'rock'|'barrel'|'utility'|'stump'|'suv';
+export const modelKinds:ModelKind[]=['soldier','robot','scout','heavy','boss','gunner','drone','ar','smg','shotgun','sniper','pistol','car','barrier','crate','lamp','tyre','fern','rock','barrel','utility','stump','suv'];
 export class GameModels {
  private cache=new Map<ModelKind,AssetContainer>();
  constructor(private scene:Scene,private shadows:ShadowGenerator){}
@@ -40,7 +40,7 @@ export class GameModels {
   if(!Number.isFinite(extent)||extent<.001){entry.dispose();pivot.dispose();return undefined}
   const f=size/extent;
   content.position=new Vector3(-(bounds.min.x+bounds.max.x)/2,mode==='weapon'?-(bounds.min.y+bounds.max.y)/2:-bounds.min.y,-(bounds.min.z+bounds.max.z)/2);
-  if(mode==='weapon'&&dimensions.x>dimensions.z) pivot.rotation.y=Math.PI/2;
+  if((mode==='weapon'||kind==='suv')&&dimensions.x>dimensions.z) pivot.rotation.y=Math.PI/2;
   pivot.scaling.setAll(f);pivot.parent=parent;
   const meshes=pivot.getChildMeshes();
   for(const m of meshes){m.receiveShadows=true;this.shadows.addShadowCaster(m);if(m instanceof Mesh&&(kind==="fern"||kind==="tyre"))m.addLODLevel(38,null);else if(m instanceof Mesh&&(kind==="rock"||kind==="stump"||kind==="barrel"||kind==="utility"))m.addLODLevel(65,null)}
