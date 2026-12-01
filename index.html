@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><meta name="theme-color" content="#070b17"/><title>ROBOT APOCALYPSE | Playable Prototype</title></head>
+<body><div id="app">
+<canvas id="game" aria-label="Robot Apocalypse 3D game"></canvas>
+<div id="vignette"></div>
+<header id="top"><div class="brand">ROBOT <em>APOCALYPSE</em><small>HUMANITY'S LAST STAND</small></div><div class="stats"><span id="wave">WAVE 1</span><span id="kills">KILLS 0</span><span id="score">SCORE 0</span></div><button id="pause" aria-label="Pause game">Ⅱ</button></header>
+<div id="objective">MISSION // SURVIVE THE ROBOT ASSAULT</div><div id="crosshair">+</div>
+<div id="bottom"><div class="healthbox"><span>HEALTH</span><strong id="healthText">100 / 100</strong><div class="meter"><div id="healthFill"></div></div></div><div class="weaponbox"><span>ASSAULT RIFLE</span><strong id="ammo">30 <small>/ 180</small></strong><div id="reloadStatus"></div></div></div>
+<div id="touch"><div id="joystick"><div id="stick"></div></div><div class="actions"><button id="aim" aria-label="Aim">◎</button><button id="fire" aria-label="Shoot">FIRE</button><button id="reload" aria-label="Reload">↻</button><button id="sprint" aria-label="Sprint">RUN</button></div></div>
+<section id="menu"><div class="panel"><p class="eyebrow">YEAR 2089 // EARTH UNDER SIEGE</p><h1>ROBOT<br/><em>APOCALYPSE</em></h1><p>Fight through endless enemy waves. Protect the last human outpost.</p><button id="start">DEPLOY SOLDIER <span>→</span></button><div class="help">PC: WASD move · Mouse aim · Left click fire · R reload · Shift sprint · Esc pause<br/>Mobile: left joystick move · drag right side to aim · FIRE to shoot</div></div></section>
+<div id="toast" role="status"></div>
+</div><script type="module" src="/src/main.ts"></script></body></html>
