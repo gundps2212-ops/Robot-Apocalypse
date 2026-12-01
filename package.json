@@ -1,6 +1,6 @@
 {
   "name": "robot-apocalypse",
-  "version": "0.6.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,9 @@
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
     "textures": "node scripts/fetch-textures.mjs",
-    "graphics:assets": "node scripts/fetch-graphics.mjs"
+    "graphics:assets": "node scripts/fetch-graphics.mjs",
+    "realistic:assets": "node scripts/fetch-realistic.mjs",
+    "setup:art": "npm run assets && npm run textures && npm run graphics:assets && npm run realistic:assets"
   },
   "dependencies": {
     "@babylonjs/core": "^7.54.0",
