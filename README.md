@@ -1,32 +1,32 @@
-# ROBOT APOCALYPSE — v0.3.0 development alpha
+# ROBOT APOCALYPSE — v0.4.0 development alpha
 
-Code-only 3D survival shooter (Babylon.js, TypeScript, Vite). No Unity/Unreal editor.
+Code-only Babylon.js / TypeScript game, standalone Windows and Android packaging setup. No Unity or Unreal editor.
 
-## Run
+## Setup
 
-Node.js 22 LTS recommended.
+Node 22 LTS recommended. From the repo directory:
 
 ```powershell
 npm install
 npm run assets
+npm run textures
 npm run build
-npm run dev
+npm run desktop
 ```
 
-Assets command downloads optional stylized GLBs. Missing files fall back to procedural meshes. See ASSETS.md for sources and license review. This does NOT reproduce the photorealistic concept image.
+Textures and models are optional downloads. See ASSETS.md for art sources. If missing, procedural fallbacks are used. No network is necessary for the intended packaged gameplay.
 
-PC: WASD, mouse, hold left click to fire, R reload, Shift sprint, V FPS/TPS, Esc pause.
-Mobile: joystick, right-side drag to aim, fire/reload/run buttons, camera toggle.
-Robot types and periodic scaled boss wave, enemy radar, score, ammo and health.
+## Features
 
-## Installable applications
+- Four separate procedural environments: Ruined City, Desert Outpost, Forest Resistance, AI Research Base.
+- Scout, Assault, Heavy, Titan boss, ranged robot and flying drone classes. Early enemies use the optional stylized GLB; other types use procedural geometry.
+- AR, SMG, shotgun, sniper, pistol with different damage, magazine, range, and fire rates. 1–5 or SWAP to change weapon. Each keeps separate ammo.
+- Select 1x, 2x, 4x or 8x optic in loadout. Q/right click or scope button to toggle zoom; V switches camera.
+- Skin armory with five colorways. Earn coins for kills and waves. Buy/equip cosmetics, saved locally. No real-money transactions; local save is not secure for commerce.
+- Choose map in menu before starting, or pause and choose NEW MISSION to apply the new loadout. Resume retains current match.
 
-Windows local app: npm run desktop
-Windows installer/portable: npm run package:windows
-Android: npm run android:init (once), npm run android:sync, npm run android:open.
-
-See BUILD.md for SDK and signing prerequisites. Native packages and current code build have not been verified. No APK/EXE is committed.
+See BUILD.md for Windows EXE and Android instructions. No native binaries are committed.
 
 ## Release status
 
-Development alpha, not a finished commercial release. Realistic art, multiple maps, campaign, sound, complete animation, performance testing, native build testing and release signing remain. Verify assets and dependencies before distribution. Copyright reserved by repository owner.
+Development alpha. Build/runtime and native packaging need testing. Photo-realistic models, full animation and detailed environmental meshes are still required; photo-scanned surface textures alone do not reproduce the reference art. Real payments require platform billing, validated purchase receipts and secure entitlements, not localStorage. Do not accept payments using this prototype. 
