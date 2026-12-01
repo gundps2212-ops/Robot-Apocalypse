@@ -60,3 +60,12 @@ npm run desktop
 ````
 
 Start with Auto quality. Press M for the map. For an optional Windows package after successful local testing, use npm run package:windows. The new source has not been built or played on Windows in this session; check asset downloads, terrain contact, lighting, enemy navigation and FPS. This is a graphics development update, not a verified BGMI-quality release. No BGMI assets are used.
+
+## v0.11 driveable open world
+
+- Choose Open World / Endless Patrol from Game Mode to explore the Ruined City without a fixed wave limit. Terrain remains 480 x 480 m with 470 x 470 m playable bounds. Five existing campaign missions remain available.
+- Downtown towers replaced with low-rise varied houses, pitched roofs, windows, balconies and grass between roads. Buildings are not enterable.
+- Six planned SUV spawn positions (invalid positions skipped). Walk close to a car and press E or the onscreen ENTER SUV button. W/S accelerate/reverse, A/D steer, Space brakes, E exits when stopped. Mobile joystick also drives; release to slow down. Blue squares on M map identify vehicles. Combat is disabled while driving, but enemies remain active.
+- Arcade movement and collision checks; no seated-driver animation, suspension simulation or imported wheel animation. Optional CC0 SUV model from Innerscene: https://www.innerscene.com/tools/library/3d-parts/generic-compact-suv-9f157ee5 . Run npm run vehicle:assets to download; original procedural car remains a fallback. The asset download, build and gameplay are unverified in this session.
+- From an existing V10 checkout: git fetch origin; git switch feat/v11-driveable-open-world; npm run vehicle:assets; npm run desktop. No npm reinstall required if existing dependencies work. On clean installs, install dependencies and prior art packs first.
+- This is not a tested BGMI-quality build, Unity port or final commercial release.
