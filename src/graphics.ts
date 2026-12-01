@@ -24,12 +24,12 @@ export class VisualQuality {
    this.ao?.dispose();this.ao=undefined;
    this.pipeline?.dispose();this.pipeline=undefined;
    if(q>=1){
-    const p=new DefaultRenderingPipeline("DarkCore rendering",true,this.scene,[this.camera]);this.pipeline=p;p.fxaaEnabled=true;p.bloomEnabled=q>=2;p.bloomThreshold=.85;p.bloomWeight=.17;p.bloomScale=.5;
+    const p=new DefaultRenderingPipeline("DarkCore rendering",true,this.scene,[this.camera]);this.pipeline=p;p.fxaaEnabled=true;p.bloomEnabled=q>=2;p.bloomThreshold=.85;p.bloomWeight=.10;p.bloomScale=.5;p.samples=q>=3?2:1;
     if(q===3&&this.engine.webGLVersion>=2){try{this.ao=new SSAO2RenderingPipeline("DarkCore AO",this.scene,{ssaoRatio:.5,blurRatio:.5},[this.camera],true);this.ao.totalStrength=.65;this.ao.radius=1.3;this.ao.samples=8;}catch(e){console.warn("AO not supported",e)}}
    }
   }catch(e){console.warn("Optional graphics pipeline unavailable",e);this.pipeline?.dispose();this.pipeline=undefined}
   document.documentElement.dataset.quality=levels[q];
-  this.scene.imageProcessingConfiguration.exposure=1.0;this.scene.imageProcessingConfiguration.contrast=1.18;this.scene.imageProcessingConfiguration.toneMappingEnabled=true;this.scene.imageProcessingConfiguration.toneMappingType=1;
+  this.scene.imageProcessingConfiguration.exposure=.96;this.scene.imageProcessingConfiguration.contrast=1.21;this.scene.imageProcessingConfiguration.toneMappingEnabled=true;this.scene.imageProcessingConfiguration.toneMappingType=1;
  }
  update(active:boolean){
   const now=performance.now();if(now-this.last<3000)return;this.last=now;const fps=this.engine.getFps();const label=document.getElementById("qualityReadout");if(label)label.textContent=levels[this.level].toUpperCase()+" · "+Math.round(fps)+" FPS";
@@ -41,7 +41,7 @@ export class VisualQuality {
 }
 
 function rng(seed:number){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
-export function dressWorld(scene:Scene,shadow:ShadowGenerator,map:number,base:Mesh[]){
+export function dressWorld(scene:Scene,shadow:ShadowGenerator,map:number,base:Mesh[],heightAt:(x:number,z:number)=>number=()=>0){
  const random=rng(431+map);const groups:Mesh[][]=[[],[],[],[]];
  const mats=[new StandardMaterial("aged masonry detail",scene),new StandardMaterial("dark steel trim",scene),new StandardMaterial("weathered bark",scene),new StandardMaterial("needle foliage",scene)];
  mats[0].diffuseColor=new Color3(.44,.40,.34);mats[1].diffuseColor=new Color3(.15,.18,.19);mats[2].diffuseColor=new Color3(.25,.17,.10);mats[3].diffuseColor=new Color3(.16,.29,.12);
@@ -77,7 +77,7 @@ export function dressWorld(scene:Scene,shadow:ShadowGenerator,map:number,base:Me
  const merged:Mesh[]=[];
  for(let i=0;i<groups.length;i++){if(!groups[i].length)continue;const m=Mesh.MergeMeshes(groups[i],true,true);if(m){m.name="DarkCore scenery "+i;m.isPickable=false;m.receiveShadows=true;if(i!==3)shadow.addShadowCaster(m);merged.push(m)}}
  // Original grass blade geometry, clustered on the existing floor, no colliders.
- if(map===2||map===0){const pos:number[]=[],indices:number[]=[],normals:number[]=[];for(let i=0;i<(map===0?12000:2200);i++){const span=map===0?460:116;const x=(random()-.5)*span,z=(random()-.5)*span;if(map===0&&(Math.abs(x)<10||Math.abs(z)<8||Math.abs(Math.abs(x)-98)<7||Math.abs(Math.abs(z)-98)<7))continue;const h=.08+random()*.23,w=.025+random()*.04,a=random()*6.28;const dx=Math.cos(a)*w,dz=Math.sin(a)*w,j=pos.length/3;pos.push(x-dx,.025,z-dz,x+dx,.025,z+dz,x+dx*.6,h,z+dz*.6);indices.push(j,j+1,j+2)}VertexData.ComputeNormals(pos,indices,normals);const data=new VertexData();data.positions=pos;data.indices=indices;data.normals=normals;const blades=new Mesh("ground vegetation",scene);data.applyToMesh(blades);const grassMat=mats[3].clone("grass blades");grassMat.backFaceCulling=false;blades.material=grassMat;blades.isPickable=false;blades.receiveShadows=true;merged.push(blades);}
+ if(map===2||map===0){const pos:number[]=[],indices:number[]=[],normals:number[]=[];for(let i=0;i<(map===0?12000:2200);i++){const span=map===0?460:116;const x=(random()-.5)*span,z=(random()-.5)*span;if(map===0&&(Math.abs(x)<10||Math.abs(z)<8||Math.abs(Math.abs(x)-98)<7||Math.abs(Math.abs(z)-98)<7))continue;const h=.08+random()*.23,w=.025+random()*.04,a=random()*6.28;const dx=Math.cos(a)*w,dz=Math.sin(a)*w,j=pos.length/3;const y=heightAt(x,z);pos.push(x-dx,y+.025,z-dz,x+dx,y+.025,z+dz,x+dx*.6,y+h,z+dz*.6);indices.push(j,j+1,j+2)}VertexData.ComputeNormals(pos,indices,normals);const data=new VertexData();data.positions=pos;data.indices=indices;data.normals=normals;const blades=new Mesh("ground vegetation",scene);data.applyToMesh(blades);const grassMat=mats[3].clone("grass blades");grassMat.backFaceCulling=false;blades.material=grassMat;blades.isPickable=false;blades.receiveShadows=true;merged.push(blades);}
  return merged;
 }
 export class ShotVisuals {
