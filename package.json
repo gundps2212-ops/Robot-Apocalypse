@@ -1,6 +1,6 @@
 {
   "name": "robot-apocalypse",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,8 @@
     "textures": "node scripts/fetch-textures.mjs",
     "graphics:assets": "node scripts/fetch-graphics.mjs",
     "realistic:assets": "node scripts/fetch-realistic.mjs",
-    "setup:art": "npm run assets && npm run textures && npm run graphics:assets && npm run realistic:assets"
+    "setup:art": "npm run assets && npm run textures && npm run graphics:assets && npm run realistic:assets",
+    "vehicle:assets": "node scripts/fetch-vehicle.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^7.54.0",
