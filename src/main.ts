@@ -177,6 +177,15 @@ else if(id===3){for(let i=0;i<12;i++){const x=(i%2?1:-1)*(13+Math.floor(i/6)*12)
 for(let i=0;i<8;i++){const x=(i%2?1:-1)*11,z=-48+i*13;if(Math.hypot(x,z)<8||blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;const kind=id===0?"barrier":"crate";if(placeProp(kind,x,z,2.5,i*Math.PI/2))blockers.push({x,z,w:2.5,d:2.5})}
 // Visual-only props sit within existing obstacle footprints or stay below ankle height.
 if(id===0){for(const b of blockers.filter(b=>b.w===11&&b.d===10).slice(0,10)){placeProp("lamp",b.x+(b.x>0?-4.1:4.1),b.z+3.5,4.5,0);placeProp("tyre",b.x+(b.x>0?-4.7:4.7),b.z-3,.55,0)}}else if(id===2||id===1){for(const b of blockers.filter(b=>id===2?b.w===1:b.w>=4).slice(0,14)){placeProp(id===2?"fern":"rock",b.x,b.z,id===2?.65:.5,0)}}
+// Real CC0 props from the downloaded art pack; add colliders for accessible objects.
+for(let i=0;i<24;i++){
+ const a=i*2.39996,radius=15+(i*13%39),x=Math.sin(a)*radius,z=Math.cos(a)*radius;
+ if(Math.hypot(x,z)<12||blockers.some(b=>Math.abs(x-b.x)<b.w/2+1.7&&Math.abs(z-b.z)<b.d/2+1.7))continue;
+ if((id===0||id>=3)&&Math.abs(x)<10)continue;
+ const kind:ModelKind=id===2?(i%3===0?"stump":i%3===1?"rock":"fern"):i%3===0?"utility":i%3===1?"barrel":"rock";
+ const size=kind==="fern"?.6:kind==="rock"?1.3:kind==="stump"?1.2:kind==="utility"?1.1:.95;
+ if(placeProp(kind,x,z,size,a)&&kind!=="fern")blockers.push({x,z,w:size,d:size});
+}
 // Visual-only mesh details. Existing blockers are intentionally untouched.
 const architecture=scene.meshes.filter(m=>!before.has(m));
 for(const m of architecture){if(m.name==="ruined building")m.material=pbrFacade;else if(m.name==="cover"&&id<3)m.material=pbrCladding;}
