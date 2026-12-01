@@ -161,8 +161,17 @@ let navMap=-1,navTarget=-1,navWait=0;
 const navX=(i:number)=>NAV_ORIGIN+(i%NAV_SIDE)*NAV_STEP;
 const navZ=(i:number)=>NAV_ORIGIN+Math.floor(i/NAV_SIDE)*NAV_STEP;
 function navClear(ax:number,az:number,bx:number,bz:number){
- const n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.35));
- for(let j=1;j<=n;j++)if(collides(ax+(bx-ax)*j/n,az+(bz-az)*j/n))return false;
+ if(collides(bx,bz))return false;
+ for(const b of blockers){
+  let lo=0,hi=1;
+  const bounds=[[ax,bx-ax,b.x-b.w/2-.5,b.x+b.w/2+.5],[az,bz-az,b.z-b.d/2-.5,b.z+b.d/2+.5]];
+  for(const [p,d,min,max] of bounds){
+   if(Math.abs(d)<1e-9){if(p<=min||p>=max){lo=2;break;}continue;}
+   const t0=(min-p)/d,t1=(max-p)/d;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+   if(lo>=hi)break;
+  }
+  if(lo<hi&&hi>0&&lo<1)return false;
+ }
  return true;
 }
 function navNearest(x:number,z:number,reachable=false){
@@ -191,15 +200,22 @@ function refreshNav(dt:number){
   }
  }
 }
-function navGoal(x:number,z:number,px:number,pz:number){
- if(navClear(x,z,px,pz))return {x:px,z:pz};
- const i=navNearest(x,z,true);if(i<0)return null;
- if(Math.hypot(navX(i)-x,navZ(i)-z)>.28)return {x:navX(i),z:navZ(i)};
+const navWaypoints=new WeakMap<object,{cell:number,map:number}>();
+function navGoal(x:number,z:number,px:number,pz:number,key:object){
+ if(navClear(x,z,px,pz)){navWaypoints.delete(key);return {x:px,z:pz};}
+ let state=navWaypoints.get(key);
+ if(!state||state.map!==navMap||navDist[state.cell]<0||!navClear(x,z,navX(state.cell),navZ(state.cell))){
+  const i=navNearest(x,z,true);if(i<0)return null;
+  state={cell:i,map:navMap};navWaypoints.set(key,state);
+ }
+ const i=state.cell;
+ if(Math.hypot(navX(i)-x,navZ(i)-z)>.015)return {x:navX(i),z:navZ(i)};
  let best=i;const ix=i%NAV_SIDE,iz=Math.floor(i/NAV_SIDE);
  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=ix+dx,nz=iz+dz;if(nx<0||nz<0||nx>=NAV_SIDE||nz>=NAV_SIDE)continue;
   const j=nz*NAV_SIDE+nx;if(navDist[j]>=0&&navDist[j]<navDist[best]&&navClear(x,z,navX(j),navZ(j)))best=j;
  }
- return best===i?null:{x:navX(best),z:navZ(best)};
+ if(best===i)return null;
+ state.cell=best;return {x:navX(best),z:navZ(best)};
 }
 function robotLOS(ax:number,az:number,bx:number,bz:number){
  const n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.3));
@@ -229,13 +245,13 @@ for(const e of enemies){
  let clear=robotLOS(r.x,r.z,p.x,p.z),moving=false;
  r.y=e.type===5?.95+Math.sin(performance.now()*.004)*.25:.045;
  if(dist>stop[e.type]||!clear){
-  const goal=navGoal(r.x,r.z,p.x,p.z);
+  const goal=navGoal(r.x,r.z,p.x,p.z,e.root);
   if(goal){let vx=goal.x-r.x,vz=goal.z-r.z;const len=Math.hypot(vx,vz);
-   if(len>.025){vx/=len;vz/=len;
+   if(len>.001){vx/=len;vz/=len;
     let sx=vx,sz=vz;
     for(const other of enemies){if(other===e||!other.alive)continue;const ox=r.x-other.root.position.x,oz=r.z-other.root.position.z,d=Math.hypot(ox,oz);if(d>.01&&d<1.65){sx+=ox/d*(1.65-d)*.4;sz+=oz/d*(1.65-d)*.4;}}
     const sl=Math.hypot(sx,sz)||1,step=Math.min(e.speed*dt,len);
-    for(const [ux,uz] of [[sx/sl,sz/sl],[vx,vz]]){const nx=r.x+ux*step,nz=r.z+uz*step;if(navClear(r.x,r.z,nx,nz)){r.x=nx;r.z=nz;moving=true;break}}
+    for(const [ux,uz] of (len<.5?[[vx,vz]]:[[sx/sl,sz/sl],[vx,vz]])){const nx=r.x+ux*step,nz=r.z+uz*step;if(navClear(r.x,r.z,nx,nz)){r.x=nx;r.z=nz;moving=true;break}}
     if(moving)e.root.rotation.y=Math.atan2(vx,vz);
    }
   }
