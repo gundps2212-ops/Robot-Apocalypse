@@ -7,7 +7,7 @@ export class GameModels {
  async load(){
   await Promise.all((['soldier','robot'] as ModelKind[]).map(async kind=>{
    try{const url=new URL('./models/'+kind+'.glb',document.baseURI).href;
-    const head=await fetch(url,{method:'HEAD'});if(!head.ok||head.headers.get('content-type')?.includes('text/html'))return;
+    if(location.protocol!=='file:'){const head=await fetch(url,{method:'HEAD'});if(!head.ok||head.headers.get('content-type')?.includes('text/html'))return;}
     const model=await SceneLoader.LoadAssetContainerAsync(url.substring(0,url.lastIndexOf('/')+1),kind+'.glb',this.scene);
     this.cache.set(kind,model);
    }catch(e){console.warn('Using procedural fallback for '+kind,e)}
