@@ -20,7 +20,7 @@ shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=16;
 const models=new GameModels(scene,shadows);
 scene.imageProcessingConfiguration.toneMappingEnabled=true;scene.imageProcessingConfiguration.exposure=1.15;scene.imageProcessingConfiguration.contrast=1.12;
 let environmentSky:Mesh|null=null;
-try{const hdr=new HDRCubeTexture(new URL("./textures/sunset.hdr",document.baseURI).href,scene,matchMedia("(pointer:coarse)").matches?128:256);hdr.onLoadObservable.addOnce(()=>{scene.environmentTexture=hdr;scene.environmentIntensity=.75;environmentSky=scene.createDefaultSkybox(hdr,true,1000,.025);if(environmentSky){environmentSky.isPickable=false;environmentSky.infiniteDistance=true;environmentSky.applyFog=false;}});}catch(e){console.warn("HDRI unavailable",e)}
+try{const hdr=new HDRCubeTexture(new URL("./textures/sunset.hdr",document.baseURI).href,scene,matchMedia("(pointer:coarse)").matches?128:256);hdr.onLoadObservable.addOnce(()=>{scene.environmentTexture=hdr;environmentSky=scene.createDefaultSkybox(hdr,true,1000,.025);if(environmentSky){environmentSky.isPickable=false;environmentSky.infiniteDistance=true;environmentSky.applyFog=false;}});}catch(e){console.warn("HDRI unavailable",e)}
 
 const glow=new GlowLayer("emissive",scene);glow.intensity=.35;
 const mat=(name:string,color:Color3,emissive?:Color3)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color;m.specularColor=new Color3(.16,.21,.28);if(emissive)m.emissiveColor=emissive;return m};
@@ -31,6 +31,9 @@ function loadSurface(material:StandardMaterial,name:string,repeat:number){
  load("diff",false);load("normal",true);
 }
 loadSurface(road,"road",24);loadSurface(concrete,"wall",3);loadSurface(metal,"metal",2);const facade=mat("facade photo",new Color3(.43,.43,.40));loadSurface(facade,"facade",2);
+const pavement=mat("weathered pavement",new Color3(.46,.43,.38)),curb=mat("curb stone",new Color3(.68,.64,.55)),marking=mat("faded lane paint",new Color3(.78,.69,.47)),glass=mat("dark damaged glazing",new Color3(.085,.12,.15)),brick=mat("weathered brick trim",new Color3(.37,.27,.21));
+pavement.specularColor.set(.04,.04,.04);curb.specularColor.set(.02,.02,.02);marking.specularColor.set(.01,.01,.01);glass.specularColor.set(.25,.28,.31);
+loadSurface(pavement,"wall",6);
 const ground=MeshBuilder.CreateGround("ground",{width:125,height:125},scene);ground.material=concrete;ground.receiveShadows=true;
 const centerRoad=MeshBuilder.CreateGround("main road",{width:18,height:125},scene);centerRoad.position.y=.012;centerRoad.material=road;centerRoad.receiveShadows=true;
 const crossRoad=MeshBuilder.CreateGround("cross road",{width:125,height:15},scene);crossRoad.position.y=.017;crossRoad.material=road;crossRoad.receiveShadows=true;
@@ -56,7 +59,34 @@ if(id===0){for(let i=-5;i<=5;i++){if(i===0)continue;
  }
  }
 }
-for(let i=0;i<24;i++){const z=-58+i*5;box("road line",0,.027,z,.18,.02,2.2,concrete,false)}
+// Sidewalks, kerbs, faded road markings and crosswalks give the city readable street scale.
+const streetDetails:Mesh[]=[];
+const detail=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial)=>{const mesh=box(name,x,y,z,w,h,d,m,false);mesh.isPickable=false;streetDetails.push(mesh);return mesh};
+for(const side of [-1,1]){
+ for(const z of [-35,35]){
+  detail("sidewalk",side*11.2,.06,z,4.3,.12,51,pavement);
+  detail("curb",side*9.15,.105,z,.24,.21,51,curb);
+  detail("road edge",side*8.45,.026,z,.095,.018,51,marking);
+ }
+ for(let z=-57;z<=57;z+=5){if(Math.abs(z)<9)continue;detail("lane dash",side*.17,.027,z,.10,.02,2.5,marking)}
+ for(const z of [-9,9])for(let x=-7.5;x<8;x+=1.5)detail("crosswalk",x,.032,z,0.72,.02,1.7,curb);
+}
+for(const b of blockers.filter(b=>b.w===11&&b.d===10)){
+ const sign=b.x>0?-1:1,front=b.x+sign*4.55;
+ const building=scene.meshes.find(m=>m.name==="ruined building"&&Math.abs(m.position.x-b.x)<.01&&Math.abs(m.position.z-b.z)<.01);
+ if(!building)continue;const h=building.position.y*2,variant=Math.abs(Math.round(b.z/11))%3;
+ // Three original facade treatments, kept inside existing collision footprints.
+ for(const dz of [-3,3])detail("facade vertical trim",front,h/2,b.z+dz,.18,h,.32,variant===0?brick:metal);
+ detail("recessed entry",front,.9,b.z,.14,1.8,1.65,glass);
+ detail("entry canopy",front+sign*.35,2.05,b.z,.85,.13,2.3,variant===1?brick:metal);
+ if(variant===0){for(let y=3;y<h-1;y+=3)detail("masonry band",front,y,b.z,.19,.23,7.6,brick);}
+ if(variant===1){for(const dz of [-1.7,1.7])detail("vertical glazing",front,h*.52,b.z+dz,.16,h*.65,.75,glass);}
+ if(variant===2){for(const dz of [-2.1,2.1])detail("roof ventilation",b.x,h+.35,b.z+dz,1.6,.7,1.2,metal);}
+}
+for(const material of [pavement,curb,marking,glass,brick,metal]){
+ const batch=streetDetails.filter(m=>m.material===material);if(!batch.length)continue;
+ const merged=Mesh.MergeMeshes(batch,true,true);if(merged){merged.name="city street detail";merged.isPickable=false;merged.receiveShadows=true;}
+}
 for(let i=0;i<36;i++){const x=(Math.sin(i*17.13)*53),z=(Math.cos(i*9.71)*53);if(Math.abs(x)<11||Math.abs(z)<9)continue;
  const debris=box("debris",x,.3,z,1+(i%4),.6,1+(i%3),metal);debris.rotation.y=i*1.2}
 for(let i=0;i<8;i++){const x=(i%2===0?-1:1)*(6+i%3),z=-47+i*13;if(Math.hypot(x,z)<7)continue;if(placeProp("car",x,z,4.5,0)){blockers.push({x,z,w:3,d:5});continue}cover(x,z,2.2,1.25,4.6,metal);box("wreck cabin",x,1.45,z-.4,1.8,.7,2,enemyDark,false);for(const side of [-1,1])for(const dz of [-1.3,1.3]){const wheel=MeshBuilder.CreateCylinder("wreck wheel",{diameter:.8,height:.35,tessellation:10},scene);wheel.rotation.z=Math.PI/2;wheel.position.set(x+side*1.12,.4,z+dz);wheel.material=enemyDark;}}}
