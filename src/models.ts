@@ -43,7 +43,7 @@ export class GameModels {
   if(mode==='weapon'&&dimensions.x>dimensions.z) pivot.rotation.y=Math.PI/2;
   pivot.scaling.setAll(f);pivot.parent=parent;
   const meshes=pivot.getChildMeshes();
-  for(const m of meshes){m.receiveShadows=true;this.shadows.addShadowCaster(m)}
+  for(const m of meshes){m.receiveShadows=true;this.shadows.addShadowCaster(m);if(m instanceof Mesh&&(kind==="fern"||kind==="tyre"))m.addLODLevel(38,null);else if(m instanceof Mesh&&kind==="rock")m.addLODLevel(65,null)}
   for(const m of fallback)m.setEnabled(false);
   let active=idle?.name??'';
   let lastGround=0;
