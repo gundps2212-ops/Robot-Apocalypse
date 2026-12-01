@@ -12,7 +12,8 @@
     "package:windows": "npm run build && electron-builder --win --x64",
     "android:init": "npm run build && cap add android",
     "android:sync": "npm run build && cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "textures": "node scripts/fetch-textures.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^7.54.0",
