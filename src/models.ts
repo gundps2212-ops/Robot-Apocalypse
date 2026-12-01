@@ -1,7 +1,7 @@
 import { Scene, SceneLoader, TransformNode, AbstractMesh, AssetContainer, ShadowGenerator, Vector3, Color3, Mesh, PBRMaterial, StandardMaterial } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-export type ModelKind='soldier'|'robot'|'scout'|'heavy'|'boss'|'gunner'|'drone'|'ar'|'smg'|'shotgun'|'sniper'|'pistol'|'car'|'barrier'|'crate';
-export const modelKinds:ModelKind[]=['soldier','robot','scout','heavy','boss','gunner','drone','ar','smg','shotgun','sniper','pistol','car','barrier','crate'];
+export type ModelKind='soldier'|'robot'|'scout'|'heavy'|'boss'|'gunner'|'drone'|'ar'|'smg'|'shotgun'|'sniper'|'pistol'|'car'|'barrier'|'crate'|'lamp'|'tyre'|'fern'|'rock';
+export const modelKinds:ModelKind[]=['soldier','robot','scout','heavy','boss','gunner','drone','ar','smg','shotgun','sniper','pistol','car','barrier','crate','lamp','tyre','fern','rock'];
 export class GameModels {
  private cache=new Map<ModelKind,AssetContainer>();
  constructor(private scene:Scene,private shadows:ShadowGenerator){}
