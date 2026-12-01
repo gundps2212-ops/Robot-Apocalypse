@@ -1,6 +1,7 @@
 import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, UniversalCamera, TransformNode, AbstractMesh, Mesh, Ray, KeyboardEventTypes, GlowLayer, ParticleSystem, Texture, Scalar, DynamicTexture, HDRCubeTexture } from "@babylonjs/core";
 import "./style.css";
 import { GameModels, type ModelKind } from "./models";
+import { VisualQuality, dressWorld, ShotVisuals } from "./graphics";
 import { weapons, skins, maps, scopes, readProfile, saveProfile } from "./loadout";
 
 const $ = <T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -63,10 +64,13 @@ else if(id===1){for(let i=0;i<18;i++){const x=Math.sin(i*2.4)*49,z=Math.cos(i*3.
 else if(id===2){for(let i=0;i<55;i++){const x=Math.sin(i*2.79)*53,z=Math.cos(i*4.43)*53;if(Math.hypot(x,z)<9)continue;const h=3+i%4;const trunk=MeshBuilder.CreateCylinder("tree trunk",{diameter:.65,height:h,tessellation:7},scene);trunk.position.set(x,h/2,z);trunk.material=bark;const crown=MeshBuilder.CreateSphere("tree crown",{diameter:1,segments:8},scene);crown.position.set(x,h,z);crown.scaling.set(3,4,3);crown.material=leaves;blockers.push({x,z,w:1,d:1})}for(let i=0;i<5;i++)cover(-20+i*10,18+(i%2)*8,5,2.8,5,concrete)}
 else{for(let i=0;i<12;i++){const x=(i%2?1:-1)*(13+Math.floor(i/6)*12),z=-38+(i%6)*15;cover(x,z,8,5,9,metal);box("energy strip",x+(x>0?-4.05:4.05),3,z,.12,.18,8,skin,false)}for(let i=0;i<6;i++)cover(-43+i*16,37,5,2,3,enemyDark)}
 for(let i=0;i<8;i++){const x=(i%2?1:-1)*11,z=-48+i*13;if(Math.hypot(x,z)<8||blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;const kind=id===0?"barrier":"crate";if(placeProp(kind,x,z,2.5,i*Math.PI/2))blockers.push({x,z,w:2.5,d:2.5})}
+// Visual-only mesh details. Existing blockers are intentionally untouched.
+dressWorld(scene,shadows,id,scene.meshes.filter((m):m is Mesh=>m instanceof Mesh&&!before.has(m)));
 const propMeshes=new Set(propVisuals.flatMap(p=>p.root.getChildMeshes()));mapMeshes=scene.meshes.filter(m=>!before.has(m)&&!propMeshes.has(m)&&m!==environmentSky);}
 buildMap(0);
 const camera=new UniversalCamera("TPS",new Vector3(0,5,-10),scene);camera.minZ=.1;camera.fov=.93;
 scene.activeCamera=camera;
+const quality=new VisualQuality(engine,scene,camera,shadows,glow);const shotVisuals=new ShotVisuals(scene);let visualRecoil=0;
 const playerRoot=new TransformNode("soldier",scene);playerRoot.position.set(0,0,0);
 const playerParts:Mesh[]=[];
 function part(name:string,parent:TransformNode,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial){const p=box(name,x,y,z,w,h,d,m);p.parent=parent;playerParts.push(p);return p}
@@ -117,6 +121,7 @@ function shoot(){if(gameState!=="playing"||fireTimer>0||reloadTimer>0)return;if(
 const origin=aiming||firstPerson?camera.position.clone():playerRoot.position.add(new Vector3(0,1.55,0));playShot();
 const aimRay=camera.getForwardRay(weapons[weaponIndex].range);const aimPoint=aimRay.origin.add(aimRay.direction.scale(35));
 const dir=aimPoint.subtract(origin).normalize();
+shotVisuals.fire(origin.add(dir.scale(.65)));visualRecoil=.07;
 const tracer=MeshBuilder.CreateLines("tracer",{points:[origin,origin.add(dir.scale(22))]},scene);tracer.color=new Color3(1,.67,.18);setTimeout(()=>tracer.dispose(),55);
 let hitTarget:typeof enemies[number]|undefined;let hitDistance=Infinity;
 for(const e of enemies){if(!e.alive)continue;const radius=e.type===3?3.4:e.type===2?1.7:e.type===5?.85:1.05;const center=e.root.position.add(new Vector3(0,1.3*(e.type===3?3.2:e.type===2?1.55:e.type===5?.62:1),0));const along=Vector3.Dot(center.subtract(origin),dir);if(along<0||along>weapons[weaponIndex].range)continue;const near=origin.add(dir.scale(along));if(Vector3.Distance(near,center)<radius&&along<hitDistance){hitTarget=e;hitDistance=along}}
@@ -176,6 +181,6 @@ $("cameraMode").addEventListener("click",()=>{firstPerson=!firstPerson;applyCame
 const radar=$<HTMLCanvasElement>("radar");const rc=radar.getContext("2d")!;
 function drawRadar(){rc.clearRect(0,0,128,128);rc.fillStyle="#08101dcc";rc.beginPath();rc.arc(64,64,63,0,Math.PI*2);rc.fill();rc.strokeStyle="#8ca0a5";rc.stroke();rc.strokeStyle="#ffffff22";rc.beginPath();rc.arc(64,64,32,0,Math.PI*2);rc.stroke();for(const e of enemies){if(!e.alive)continue;const dx=e.root.position.x-playerRoot.position.x,dz=e.root.position.z-playerRoot.position.z;const x=64+(dx*Math.cos(yaw)-dz*Math.sin(yaw))*1.4,y=64-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*1.4;if(Math.hypot(x-64,y-64)>59)continue;rc.fillStyle=e.type===3?"#ffad34":"#ff403e";rc.beginPath();rc.arc(x,y,e.type===3?5:3,0,Math.PI*2);rc.fill()}rc.fillStyle="#ffde66";rc.beginPath();rc.moveTo(64,55);rc.lineTo(59,69);rc.lineTo(69,69);rc.closePath();rc.fill()}
 const deploy=$<HTMLButtonElement>("start");deploy.disabled=true;deploy.textContent="LOADING MODELS…";models.load(message=>{deploy.textContent=message}).then(()=>{soldierVisual=models.attach("soldier",playerRoot,playerParts,2.25);currentMap=-1;buildMap(0);buildGun();applyCameraMode();const missing=["soldier","robot","ar","boss"].filter(k=>!models.has(k as ModelKind));$("assetStatus").textContent=missing.length?"Missing art: "+missing.join(", ")+" — run npm run assets":"Detailed art pack loaded";}).catch(console.warn).finally(()=>{deploy.disabled=false;deploy.textContent="DEPLOY SOLDIER"});
-engine.runRenderLoop(()=>{tick(Math.min(engine.getDeltaTime()/1000,.05));scene.render();drawRadar()});
+engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tick(dt);shotVisuals.tick(dt);visualRecoil*=Math.exp(-dt*18);if(gunVisual){gunVisual.pivot.position.z=-visualRecoil}scene.render();drawRadar();quality.update(gameState==="playing")});
 window.addEventListener("resize",()=>engine.resize());
 updateUI();
