@@ -34,3 +34,12 @@ Release candidate prototype, not a finished commercial release. Build/runtime an
 ## v0.5.1 model and environment fix
 
 Run `npm run textures` again. The pinned ambientCG CC0 textures now include asphalt, concrete, facade, forest floor and metal (color and normal maps), and the Poly Haven CC0 Bambanani Sunset HDRI by Dimitrios Savva and Jarod Guest. Source: https://github.com/cktang88/3d-fps/tree/130ac2a5c856401ec36e7d35afcfefe40c5801f4/public/assets . The loader selects Sentinel for mech idle and standing aim clips for the soldier, periodically corrects posed mesh floor height, and tracks the right hand for weapon positioning. Full animation, grip alignment, CPU performance and build still require device testing. The environments still use largely procedural geometry and do not meet a guaranteed BGMI or Free Fire visual target.
+
+
+## v0.9 open-city graphics development branch
+- Ruined City has 480 x 480 m ground with approximately 470 x 470 m traversable bounds (previously 118 x 118 m). The four other campaign maps are unchanged.
+- Connected streets, residential district, industrial district, woodland and farmland, with obstacle footprints and merged static geometry. Flat playable terrain preserves the existing XZ collision model; buildings are not enterable.
+- Press M or use MAP / M for tactical overview. Robots remain active while the map is open.
+- Enlarged navigation grid and cached neighbor edges; wider view distance, vegetation and filmic tone mapping. Keep Auto quality on integrated graphics.
+- Run `npm install`, `npm run assets`, `npm run textures`, `npm run graphics:assets`, then `npm run desktop`. If art downloads fail, procedural fallbacks are available. Existing art licenses still apply.
+- This is an untested source update, not a compiled Windows release. Verify TypeScript build, map traversal, navigation, FPS, and asset availability locally. Commercial-quality photorealistic models, animation and terrain remain future work.
