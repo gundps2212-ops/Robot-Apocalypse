@@ -67,6 +67,7 @@ loadSurface(road,"road",24);loadSurface(concrete,"wall",3);loadSurface(metal,"me
 const pavement=mat("weathered pavement",new Color3(.46,.43,.38)),curb=mat("curb stone",new Color3(.68,.64,.55)),marking=mat("faded lane paint",new Color3(.78,.69,.47)),glass=mat("dark damaged glazing",new Color3(.085,.12,.15)),brick=mat("weathered brick trim",new Color3(.37,.27,.21));
 pavement.specularColor.set(.04,.04,.04);curb.specularColor.set(.02,.02,.02);marking.specularColor.set(.01,.01,.01);glass.specularColor.set(.25,.28,.31);
 loadSurface(pavement,"wall",6);
+const CITY_SIZE=480,CITY_LIMIT=235,ARENA_LIMIT=59;
 const ground=MeshBuilder.CreateGround("ground",{width:125,height:125},scene);ground.material=concrete;ground.receiveShadows=true;
 const centerRoad=MeshBuilder.CreateGround("main road",{width:18,height:125},scene);centerRoad.position.y=.012;centerRoad.material=road;centerRoad.receiveShadows=true;
 const crossRoad=MeshBuilder.CreateGround("cross road",{width:125,height:15},scene);crossRoad.position.y=.017;crossRoad.material=road;crossRoad.receiveShadows=true;
@@ -123,10 +124,66 @@ function addIndustrialDetail(id:number,base:AbstractMesh[]){
  for(const [m,list] of batches){const merged=Mesh.MergeMeshes(list,true,true);if(merged){merged.material=m;merged.isPickable=false;merged.receiveShadows=true;}}
 }
 
-function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.material=[pbrConcrete,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.88,.73);sun.intensity=id===4?1.7:2.0;sky.intensity=id>=3?.65:.85;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
+// Expanded connected city, with collidable districts and merged static meshes.
+function buildCityOutskirts(){
+ const batches=new Map<StandardMaterial|PBRMaterial,Mesh[]>();
+ const batch=(b:Mesh,m:StandardMaterial|PBRMaterial)=>{b.material=m;b.isPickable=false;const list=batches.get(m)||[];list.push(b);batches.set(m,list);return b};
+ const add=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial|PBRMaterial,solid=false)=>{
+  const b=batch(MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene),m);b.position.set(x,y,z);
+  if(solid)blockers.push({x,z,w,d});return b;
+ };
+ let seed=91847;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ add("downtown concrete",0,.002,0,125,.006,125,pbrConcrete);
+ for(const x of [-98,98])add("outer north south road",x,.013,0,11,.008,CITY_SIZE,pbrRoad);
+ for(const z of [-98,98])add("outer east west road",0,.018,z,CITY_SIZE,.008,11,pbrRoad);
+ for(const x of [-98,98])for(let z=-225;z<229;z+=8)if(Math.abs(z)>10&&Math.abs(Math.abs(z)-98)>8)add("outer road marking",x,.025,z,.12,.012,3,marking);
+ for(const z of [-98,98])for(let x=-225;x<229;x+=8)if(Math.abs(x)>10&&Math.abs(Math.abs(x)-98)>8)add("outer road marking",x,.028,z,3,.012,.12,marking);
+ for(let i=0;i<12;i++){
+  const x=120+(i%3)*31,z=22+Math.floor(i/3)*19,w=8+rnd()*3,d=7+rnd()*2,h=3.7+Math.floor(rnd()*3)*2.4;
+  add("residential house",x,h/2,z,w,h,d,i%2?pbrCladding:pbrFacade,true);
+  add("flat roof parapet",x,h+.15,z,w+.35,.3,d+.35,industrialTrim);
+  add("front door",x,.95,z-d/2-.035,1.15,1.9,.10,glass);
+  for(let y=2.5;y<h-.35;y+=2.4)for(const side of [-1,1]){
+   add("window frame",x+side*w*.27,y,z-d/2-.05,1.7,1.5,.12,brick);
+   add("window inset",x+side*w*.27,y,z-d/2-.13,1.45,1.24,.05,glass);
+  }
+  add("roof vent",x+w*.25,h+.45,z,1,.6,.9,industrialPanel);
+ }
+ for(let i=0;i<8;i++){
+  const x=-125-(i%3)*32,z=25+Math.floor(i/3)*27,w=15+rnd()*3,d=12,h=5+rnd()*3;
+  add("industrial warehouse",x,h/2,z,w,h,d,pbrStructure,true);
+  add("warehouse roof",x,h+.18,z,w+.6,.36,d+.5,industrialTrim);
+  add("loading bay",x,1.7,z-d/2-.055,4.5,3.4,.12,industrialPanel);
+  for(let j=-1;j<=1;j++)add("warehouse glazing",x+j*4,h-.85,z-d/2-.08,2.5,.75,.15,industrialGlass);
+  add("warehouse roof machinery",x,h+.65,z,3.2,1.3,2.1,industrialPanel);
+ }
+ for(let i=0;i<100;i++){
+  const x=115+rnd()*100,z=-115-rnd()*100,h=3.6+rnd()*5;
+  if(blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;
+  const trunk=batch(MeshBuilder.CreateCylinder("woodland trunk",{height:h,diameterTop:.16,diameterBottom:.6,tessellation:7},scene),bark);
+  trunk.position.set(x,h/2,z);blockers.push({x,z,w:.75,d:.75});
+  for(let j=0;j<3;j++){
+   const crown=batch(MeshBuilder.CreateSphere("woodland canopy",{diameter:1,segments:6},scene),leaves);
+   crown.position.set(x+(rnd()-.5)*1.8,h-.5+j*.5,z+(rnd()-.5)*1.8);crown.scaling.set(3.2+rnd()*2,2.1+rnd()*2,3.2+rnd()*2);
+  }
+ }
+ for(let i=0;i<18;i++)add("field crop row",-121-i*4.9,.07,-163,1.65,.14,86,i%3?leaves:grass);
+ for(const x of [-126,-174]){add("farm shed",x,2,-121,9,4,8,pbrCladding,true);add("farm shed roof",x,4.15,-121,9.5,.3,8.5,metal);}
+ for(let i=0;i<95;i++){
+  const x=(rnd()-.5)*440,z=(rnd()-.5)*440;
+  if(Math.max(Math.abs(x),Math.abs(z))<70||Math.abs(x)<12||Math.abs(z)<10||Math.abs(Math.abs(x)-98)<9||Math.abs(Math.abs(z)-98)<9||blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;
+  if(x<-110&&z<-110)continue;
+  const rock=batch(MeshBuilder.CreateSphere("weathered boulder",{diameter:1,segments:5},scene),concrete);const size=.55+rnd()*1.35;
+  rock.position.set(x,size*.27,z);rock.scaling.set(size,size*.65,size*.85);rock.rotation.y=rnd()*6.28;if(size>1.2)blockers.push({x,z,w:size,d:size});
+ }
+ for(const [material,meshes] of batches){
+  const merged=Mesh.MergeMeshes(meshes,true,true);if(merged){merged.name="outskirts "+material.name;merged.material=material;merged.isPickable=false;merged.receiveShadows=true;}
+ }
+}
+function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.scaling.set(id===0?CITY_SIZE/125:1,1,id===0?CITY_SIZE/125:1);centerRoad.scaling.z=id===0?CITY_SIZE/125:1;crossRoad.scaling.x=id===0?CITY_SIZE/125:1;ground.material=[pbrForest,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===0?.0022:id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.88,.73);sun.intensity=id===4?1.7:2.0;sky.intensity=id>=3?.65:.85;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
 function placeProp(kind:ModelKind,x:number,z:number,size:number,rotation:number){const root=new TransformNode(kind+" prop",scene);root.position.set(x,0,z);root.rotation.y=rotation;const visual=models.attach(kind,root,[],size,"prop");if(!visual){root.dispose();return false}propVisuals.push({root,visual});return true}
 function cover(x:number,z:number,w:number,h:number,d:number,m:StandardMaterial){box("cover",x,h/2,z,w,h,d,m);blockers.push({x,z,w,d})}
-if(id===0){for(let i=-5;i<=5;i++){if(i===0)continue;
+if(id===0){buildCityOutskirts();for(let i=-5;i<=5;i++){if(i===0)continue;
  for(const side of [-1,1]){
  const x=side*(17+Math.abs((i*7)%8));const z=i*11;
  const h=7+Math.abs((i*13)%17);
@@ -193,7 +250,7 @@ dressWorld(scene,shadows,id===4?3:id,architecture.filter((m):m is Mesh=>m instan
 addIndustrialDetail(id,architecture);
 const propMeshes=new Set(propVisuals.flatMap(p=>p.root.getChildMeshes()));mapMeshes=scene.meshes.filter(m=>!before.has(m)&&!propMeshes.has(m)&&m!==environmentSky);}
 buildMap(0);
-const camera=new UniversalCamera("TPS",new Vector3(0,5,-10),scene);camera.minZ=.1;camera.fov=.93;
+const camera=new UniversalCamera("TPS",new Vector3(0,5,-10),scene);camera.minZ=.1;camera.maxZ=650;camera.fov=.93;
 scene.activeCamera=camera;
 const quality=new VisualQuality(engine,scene,camera,shadows,glow);const shotVisuals=new ShotVisuals(scene);let visualRecoil=0;let visualFov=.93;
 const playerRoot=new TransformNode("soldier",scene);playerRoot.position.set(0,0,0);
@@ -252,7 +309,7 @@ let hitTarget:typeof enemies[number]|undefined;let hitDistance=Infinity;
 for(const e of enemies){if(!e.alive)continue;const radius=e.type===3?3.4:e.type===2?1.7:e.type===5?.85:1.05;const center=e.root.position.add(new Vector3(0,1.3*(e.type===3?3.2:e.type===2?1.55:e.type===5?.62:1),0));const along=Vector3.Dot(center.subtract(origin),dir);if(along<0||along>weapons[weaponIndex].range)continue;const near=origin.add(dir.scale(along));if(Vector3.Distance(near,center)<radius&&along<hitDistance){hitTarget=e;hitDistance=along}}
 if(hitTarget&&!blockers.some(b=>{for(let d=0;d<hitDistance;d+=.5){const p=origin.add(dir.scale(d));if(p.y<6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)return true}return false})){hitTarget.hp-=weapons[weaponIndex].damage;const flash=MeshBuilder.CreateSphere("impact",{diameter:.25},scene);flash.position=origin.add(dir.scale(hitDistance));flash.material=orange;setTimeout(()=>flash.dispose(),75);if(hitTarget.hp<=0){hitTarget.alive=false;kills++;score+=hitTarget.type===3?1000:hitTarget.type===2?250:100;addCoins(hitTarget.type===3?100:hitTarget.type===2?25:10);hitTarget.visual?.dispose();hitTarget.parts.forEach(p=>p.dispose());hitTarget.root.dispose();toast("+ "+(hitTarget.type===2?250:100)+" // ROBOT DESTROYED")}}
 updateUI()}
-function collides(x:number,z:number){if(Math.abs(x)>59||Math.abs(z)>59)return true;return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.5&&Math.abs(z-b.z)<b.d/2+.5)}
+function collides(x:number,z:number){const limit=currentMap===0?CITY_LIMIT:ARENA_LIMIT;if(Math.abs(x)>limit||Math.abs(z)>limit)return true;return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.5&&Math.abs(z-b.z)<b.d/2+.5)}
 window.addEventListener("keydown",e=>{keys.add(e.code);if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyR")reload();if(e.code==="Escape")pause();if(e.code==="KeyQ"&&!e.repeat&&gameState==="playing")toggleScope();if(/^Digit[1-5]$/.test(e.code)&&!e.repeat&&gameState==="playing")switchWeapon(Number(e.code.slice(-1))-1);if(e.code==="KeyV"&&!e.repeat){firstPerson=!firstPerson;applyCameraMode()}});
 window.addEventListener("keyup",e=>keys.delete(e.code));
 canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&gameState==="playing"){if(e.button===2){toggleScope();return}if(e.button!==0)return;if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();else{heldFire=true;shoot()}}});
@@ -278,8 +335,10 @@ canvas.addEventListener("pointerup",e=>{if(e.pointerId===aimPointer)aimPointer=-
 canvas.addEventListener("pointercancel",e=>{if(e.pointerId===aimPointer)aimPointer=-1});
 
 // Shared reverse navigation field: one search for all robots, rebuilt only on map/target changes.
-const NAV_STEP=1.5,NAV_SIDE=79,NAV_ORIGIN=-58.5,NAV_COUNT=NAV_SIDE*NAV_SIDE;
+const NAV_STEP=3,NAV_SIDE=157,NAV_ORIGIN=-234,NAV_COUNT=NAV_SIDE*NAV_SIDE;
 const navOpen=new Uint8Array(NAV_COUNT),navDist=new Int32Array(NAV_COUNT),navQueue=new Int32Array(NAV_COUNT);
+const navEdges=new Uint8Array(NAV_COUNT);
+const navDirections=[[1,0],[-1,0],[0,1],[0,-1]];
 let navMap=-1,navTarget=-1,navWait=0;
 const navX=(i:number)=>NAV_ORIGIN+(i%NAV_SIDE)*NAV_STEP;
 const navZ=(i:number)=>NAV_ORIGIN+Math.floor(i/NAV_SIDE)*NAV_STEP;
@@ -310,15 +369,22 @@ function navNearest(x:number,z:number,reachable=false){
 }
 function refreshNav(dt:number){
  navWait-=dt;
- if(navMap!==currentMap){navMap=currentMap;navTarget=-1;navWait=0;for(let i=0;i<NAV_COUNT;i++)navOpen[i]=collides(navX(i),navZ(i))?0:1;}
+ if(navMap!==currentMap){navMap=currentMap;navTarget=-1;navWait=0;navEdges.fill(0);
+  for(let i=0;i<NAV_COUNT;i++)navOpen[i]=collides(navX(i),navZ(i))?0:1;
+  for(let i=0;i<NAV_COUNT;i++){if(!navOpen[i])continue;const x=i%NAV_SIDE,z=Math.floor(i/NAV_SIDE);
+   for(let d=0;d<4;d++){const [dx,dz]=navDirections[d],nx=x+dx,nz=z+dz;if(nx<0||nz<0||nx>=NAV_SIDE||nz>=NAV_SIDE)continue;
+    const j=nz*NAV_SIDE+nx;if(navOpen[j]&&navClear(navX(i),navZ(i),navX(j),navZ(j)))navEdges[i]|=1<<d;
+   }
+  }
+ }
  if(navWait>0)return;navWait=.4;
  const target=navNearest(playerRoot.position.x,playerRoot.position.z);
  if(target===navTarget&&target>=0)return;
  navTarget=target;navDist.fill(-1);if(target<0)return;
  let head=0,tail=0;navQueue[tail++]=target;navDist[target]=0;
  while(head<tail){const i=navQueue[head++],x=i%NAV_SIDE,z=Math.floor(i/NAV_SIDE);
-  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,nz=z+dz;if(nx<0||nz<0||nx>=NAV_SIDE||nz>=NAV_SIDE)continue;
-   const j=nz*NAV_SIDE+nx;if(!navOpen[j]||navDist[j]>=0||!navClear(navX(i),navZ(i),navX(j),navZ(j)))continue;
+  for(let d=0;d<4;d++){if(!(navEdges[i]&(1<<d)))continue;const [dx,dz]=navDirections[d],nx=x+dx,nz=z+dz;
+   const j=nz*NAV_SIDE+nx;if(navDist[j]>=0)continue;
    navDist[j]=navDist[i]+1;navQueue[tail++]=j;
   }
  }
