@@ -353,7 +353,7 @@ if(type===2){rb("heavy cannon",.82,1.43,.5,.33,.32,1.5,metal);rb("heavy core",0,
 if(type===4){rb("ranged cannon",.67,1.45,.7,.27,.27,1.25,metal);rb("shield plate",-.65,1.35,.4,.43,.72,.16,armor)}if(type===5){for(const side of [-1,1]){rb("drone wing",side*.82,1.5,0,.85,.1,.35,metal);rb("drone rotor",side*.9,1.61,0,.5,.08,.5,red)}}const kinds:ModelKind[]=["robot","scout","heavy","boss","gunner","drone"];const visual=models.attach(kinds[type],root,parts,2.2);const e={root,parts,hp:[90,55,170,650,120,65][type],speed:[2.35,3.3,1.7,1.2,1.8,3.8][type],attack:0,type,alive:true,visual};enemies.push(e);return e}
 let gameState:"menu"|"playing"|"paused"|"dead"="menu";
 // Original drivable utility SUVs. Independent from the wrecked-car props.
-type DriveCar={root:TransformNode;wheels:Mesh[];heading:number;speed:number};
+type DriveCar={root:TransformNode;wheels:Mesh[];heading:number;speed:number;visual:ReturnType<GameModels["attach"]>};
 const cars:DriveCar[]=[];let driving:DriveCar|null=null;
 const carPaint=new PBRMaterial("vehicle olive paint",scene);carPaint.albedoColor=new Color3(.24,.30,.18);carPaint.metallic=.35;carPaint.roughness=.46;
 const carGlass=new PBRMaterial("vehicle dark glass",scene);carGlass.albedoColor=new Color3(.055,.095,.13);carGlass.metallic=.25;carGlass.roughness=.19;
@@ -392,10 +392,11 @@ function makeCar(x:number,z:number,heading:number){
    for(let k=0;k<5;k++){const spoke=MeshBuilder.CreateBox("rim spoke",{width:.04,height:.355,depth:.42},scene);spoke.parent=wheel;spoke.rotation.y=k*Math.PI/5;spoke.material=carTrim;}
   }
  }
- cars.push({root,wheels,heading,speed:0});
+ const fallback=root.getChildMeshes();const visual=models.attach("suv",root,fallback,4.4,"prop");if(visual){for(const m of fallback)shadows.removeShadowCaster(m);}
+ cars.push({root,wheels,heading,speed:0,visual});
 }
 function resetCars(){
- driving=null;for(const car of cars){for(const m of car.root.getChildMeshes())shadows.removeShadowCaster(m);car.root.dispose()}cars.length=0;
+ driving=null;for(const car of cars){car.visual?.dispose();for(const m of car.root.getChildMeshes())shadows.removeShadowCaster(m);car.root.dispose()}cars.length=0;
  if(currentMap===0){for(const [x,z,h] of [[4,7,0],[-5,-18,Math.PI],[98,12,0],[-98,70,Math.PI],[130,98,Math.PI/2],[-150,-98,-Math.PI/2]])if(!collides(x,z))makeCar(x,z,h);}
 }
 function nearestCar(){
