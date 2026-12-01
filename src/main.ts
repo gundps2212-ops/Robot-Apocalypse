@@ -10,8 +10,8 @@ const maps=["Ruined City","Desert Outpost","Forest Resistance","AI Research Base
 const missions=[{waves:3,reward:100},{waves:4,reward:180},{waves:5,reward:250},{waves:6,reward:350},{waves:7,reward:600}];
 let unlocked=0,completed=false;
 try{const p=JSON.parse(localStorage.getItem("ra-campaign-v1")||"null");if(p){unlocked=Math.max(0,Math.min(4,Math.floor(Number(p.unlocked)||0)));completed=p.completed===true}}catch{}
-let campaign=true,currentLevel=0;
-const modeSelect=document.createElement("select");modeSelect.id="campaignMode";modeSelect.innerHTML='<option value="campaign">Campaign</option><option value="survival">Survival / Free play</option>';
+let campaign=true,currentLevel=0,freeRoam=false;
+const modeSelect=document.createElement("select");modeSelect.id="campaignMode";modeSelect.innerHTML='<option value="campaign">Campaign</option><option value="survival">Survival / Free play</option><option value="roam">Open World / Endless Patrol</option>';
 const mapSelect=$<HTMLSelectElement>("mapSelect");
 const modeLabel=document.createElement("label");modeLabel.textContent="GAME MODE";modeLabel.append(modeSelect);mapSelect.closest("label")!.before(modeLabel);
 mapSelect.add(new Option(maps[4],"4"));
@@ -21,8 +21,9 @@ const nextMission=document.createElement("button");nextMission.id="nextCampaign"
 function refreshCampaign(){
  const isCampaign=modeSelect.value==="campaign";
  for(let i=0;i<maps.length;i++){const opt=mapSelect.options[i];opt.disabled=isCampaign&&i>unlocked;opt.textContent=(isCampaign?"Level "+(i+1)+" · ":"")+maps[i]+(opt.disabled?" · Locked":"")}
+ if(modeSelect.value==="roam")mapSelect.value="0";
  if(mapSelect.selectedOptions[0]?.disabled)mapSelect.value=String(unlocked);
- const i=Number(mapSelect.value);missionInfo.textContent=isCampaign?"Campaign · "+missions[i].waves+" waves · "+missions[i].reward+" coins · "+(completed?"Campaign cleared":(unlocked+1)+"/5 levels unlocked"):"Survival · 10 waves · all maps available";
+ const i=Number(mapSelect.value);missionInfo.textContent=isCampaign?"Campaign · "+missions[i].waves+" waves · "+missions[i].reward+" coins · "+(completed?"Campaign cleared":(unlocked+1)+"/5 levels unlocked"):modeSelect.value==="roam"?"Open world · endless robot patrols · drive SUVs":"Survival · 10 waves · all maps available";
 }
 modeSelect.addEventListener("change",refreshCampaign);mapSelect.addEventListener("change",refreshCampaign);refreshCampaign();
 nextMission.addEventListener("click",()=>{if(gameState!=="dead"||!campaign||currentLevel>=4)return;modeSelect.value="campaign";mapSelect.value=String(currentLevel+1);refreshCampaign();start()});
@@ -167,7 +168,7 @@ function buildCityOutskirts(){
   if(solid)blockers.push({x,z,w,d});return b;
  };
  let seed=91847;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- add("downtown concrete",0,.002,0,125,.006,125,pbrConcrete);
+ // Keep natural grass and soil between the roads and houses.
  for(const x of [-98,98])add("outer north south road",x,.013,0,11,.008,CITY_SIZE,pbrRoad);
  for(const z of [-98,98])add("outer east west road",0,.018,z,CITY_SIZE,.008,11,pbrRoad);
  for(const x of [-98,98])for(let z=-225;z<229;z+=8)if(Math.abs(z)>10&&Math.abs(Math.abs(z)-98)>8)add("outer road marking",x,.025,z,.12,.012,3,marking);
@@ -217,20 +218,56 @@ function buildCityOutskirts(){
 function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.scaling.set(id===0?CITY_SIZE/125:1,1,id===0?CITY_SIZE/125:1);fitTerrain(id);centerRoad.scaling.z=id===0?CITY_SIZE/125:1;crossRoad.scaling.x=id===0?CITY_SIZE/125:1;ground.material=[pbrCityTerrain,pbrSand,pbrForest,pbrBase,pbrBase][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=id===0?new Color3(.66,.75,.83):color;scene.fogDensity=id===0?.0018:id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.93,.80);sun.intensity=id===4?1.7:2.65;sky.intensity=id>=3?.65:.64;skyDome.setColor3("horizon",id===4?new Color3(.43,.38,.42):id===1?new Color3(.82,.71,.57):new Color3(.70,.75,.80));skyDome.setColor3("zenith",id>=3?new Color3(.19,.29,.43):new Color3(.20,.44,.68));
 function placeProp(kind:ModelKind,x:number,z:number,size:number,rotation:number){const root=new TransformNode(kind+" prop",scene);root.position.set(x,0,z);root.rotation.y=rotation;const visual=models.attach(kind,root,[],size,"prop");if(!visual){root.dispose();return false}propVisuals.push({root,visual});return true}
 function cover(x:number,z:number,w:number,h:number,d:number,m:StandardMaterial){box("cover",x,h/2,z,w,h,d,m);blockers.push({x,z,w,d})}
-if(id===0){buildCityOutskirts();for(let i=-5;i<=5;i++){if(i===0)continue;
- for(const side of [-1,1]){
- const x=side*(17+Math.abs((i*7)%8));const z=i*11;
- const h=side===1?5+Math.abs((i*7)%11):8+Math.abs((i*13)%18);
- box("ruined building",x,h/2,z,9,h,8,facade);
- blockers.push({x,z,w:11,d:10});
- for(let j=1;j<h/3;j++){box("floor ledge",x,j*3,z,9.3,.18,8.3,metal,false);for(let k=-1;k<=1;k++){box("street facing window",x-side*4.53,j*3,z+k*2.4,.09,1.7,1.45,enemyDark,false)}}
- for(let k=0;k<3;k++){box("broken rooftop",x-3+k*3,h+.45+(k%2)*.5,z,1.2,1.3,7,concrete,false)}
- for(let j=1;j<Math.min(6,h/3);j++)for(let k=-1;k<=1;k++){
- const windowMesh=box("window",x+k*2.6,j*2.6,z-(side>0?4.05:-4.05),1.3,1.4,.08,enemyDark,false);
- windowMesh.material=j%3===0?orange:enemyDark;
+if(id===0){buildCityOutskirts();
+// Low-rise original town layout, not the repeated tower blocks from earlier versions.
+const roofMat=mat("terracotta roof",new Color3(.38,.19,.12));roofMat.specularColor.set(.07,.055,.04);
+const cream=mat("warm plaster",new Color3(.73,.66,.50)),trim=mat("painted window trim",new Color3(.77,.77,.70));
+const slate=mat("weathered slate roof",new Color3(.19,.25,.27));
+const houses:Mesh[]=[];
+function housePiece(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial|PBRMaterial,ry=0,rz=0){
+ const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);mesh.position.set(x,y,z);mesh.rotation.set(0,ry,rz);mesh.material=m;mesh.isPickable=false;houses.push(mesh);return mesh;
+}
+for(const side of [-1,1])for(let i=-4;i<=4;i++){
+ if(i===0||i===-3&&side===1||i===3&&side===-1)continue;
+ const variant=Math.abs(i*3+side)%4,x=side*(17+Math.abs(i%3)*3),z=i*13,w=8+(variant===2?3:0),d=9,h=variant===0?3.5:variant===1?6.4:variant===2?8.5:5.5;
+ const wall=variant===1?pbrFacade:variant===2?pbrCladding:cream;
+ housePiece("town plaster or brick house",x,h/2,z,w,h,d,wall);blockers.push({x,z,w:w+.25,d:d+.25});
+ housePiece("stone foundation",x,.17,z,w+.15,.34,d+.15,pbrCladding);
+ const front=x-side*(w/2+.04);
+ housePiece("front entrance",front,1.1,z,.11,2.2,1.23,industrialGlass);
+ housePiece("entry canopy",front-side*.40,2.4,z,.95,.13,2.1,slate);
+ for(let y=1.55;y<h-.5;y+=2.7)for(const zz of [-2.55,2.55]){
+  housePiece("window casing",front,y,z+zz,.14,1.49,1.55,trim);
+  housePiece("window glass",front-side*.085,y,z+zz,.04,1.24,1.29,glass);
+  housePiece("window mullion",front-side*.11,y,z+zz,.025,1.22,.055,trim);
+  housePiece("window sill",front-side*.08,y-.72,z+zz,.26,.13,1.64,pbrCladding);
  }
+ for(const sz of [-1,1])for(let y=1.55;y<h-.5;y+=2.7)for(const dx of [-w*.26,w*.26]){
+  housePiece("side casing",x+dx,y,z+sz*(d/2+.04),1.38,1.45,.12,trim);
+  housePiece("side glazing",x+dx,y,z+sz*(d/2+.11),1.16,1.23,.035,glass);
+ }
+ if(variant===2){
+  housePiece("flat roof",x,h+.14,z,w+.35,.28,d+.35,slate);
+  for(const dx of [-w/2,w/2])housePiece("parapet",x+dx,h+.45,z,.16,.55,d+.2,cream);
+ }else{
+  const angle=.34,run=w/2+.35,slope=run/Math.cos(angle);
+  for(const sg of [-1,1]){
+   housePiece("pitched roof",x+sg*run/2,h+run*Math.tan(angle)/2,z,slope,.16,d+.65,variant===1?slate:roofMat,0,-sg*angle);
+   // triangular gable infill using stepped masonry strips hidden under roof.
+   for(let n=0;n<8;n++){const t=(n+.5)/8;housePiece("gable fill",x+sg*run*t,h+run*Math.tan(angle)*(1-t)/2,z,run/8+.04,run*Math.tan(angle)*(1-t),d,wall);}
+  }
+  housePiece("roof ridge",x,h+run*Math.tan(angle),z,.14,.15,d+.7,roofMat);
+  housePiece("chimney",x+w*.24,h+1.3,z-2,.65,1.8,.65,pbrFacade);
+ }
+ if(variant===1){
+  housePiece("balcony slab",front-side*.65,3.05,z,1.35,.18,2.8,pbrCladding);
+  housePiece("balcony rail",front-side*1.24,3.59,z,.07,.75,2.75,industrialTrim);
  }
 }
+// Batch architectural details per material to avoid hundreds of draw calls.
+const byMat=new Map<StandardMaterial|PBRMaterial,Mesh[]>();
+for(const m of houses){const material=m.material as StandardMaterial|PBRMaterial;const list=byMat.get(material)||[];list.push(m);byMat.set(material,list);}
+for(const [material,list] of byMat){const merged=Mesh.MergeMeshes(list,true,true);if(merged){merged.material=material;merged.name="varied town architecture";merged.receiveShadows=true;merged.isPickable=false;shadows.addShadowCaster(merged)}}
 // Sidewalks, kerbs, faded road markings and crosswalks give the city readable street scale.
 const streetDetails:Mesh[]=[];
 const detail=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial)=>{const mesh=box(name,x,y,z,w,h,d,m,false);mesh.isPickable=false;streetDetails.push(mesh);return mesh};
@@ -404,7 +441,7 @@ function updateCarUI(){const show=gameState==="playing"&&(!!driving||!!nearestCa
 let heldFire=false,firstPerson=false;let health=100,ammo=30,reserve=180,kills=0,score=0,wave=1,fireTimer=0,reloadTimer=0,spawnTimer=0,yaw=0,pitch=0,sprint=false;
 const keys=new Set<string>();const move={x:0,y:0};let touchFiring=false,joystickPointer=-1,aimPointer=-1,lastAim={x:0,y:0};
 function toast(t:string){$("toast").textContent=t;window.setTimeout(()=>{if($("toast").textContent===t)$("toast").textContent=""},1800)}
-function updateUI(){$("wave").textContent="WAVE "+wave+"/"+totalWaves();$("kills").textContent="KILLS "+kills;$("score").textContent="SCORE "+score;$("healthText").textContent=Math.ceil(health)+" / 100";$("healthFill").style.width=health+"%";$("ammo").innerHTML=ammo+' <small>/ '+reserve+'</small>';$("reloadStatus").textContent=reloadTimer>0?"RELOADING...":"";$("weaponName").textContent=weapons[weaponIndex].name;$("mapName").textContent=(campaign?"LEVEL "+(currentLevel+1)+" / 5 · ":"")+maps[currentMap];$("objective").textContent=(campaign?"CAMPAIGN":"SURVIVAL")+" // SURVIVE "+totalWaves()+" WAVES";$("scopeStatus").textContent=aiming?scopes[scopeIndex]+"× SCOPE":"SCOPE "+scopes[scopeIndex]+"×";}
+function updateUI(){$("wave").textContent=freeRoam?"PATROL "+wave:"WAVE "+wave+"/"+totalWaves();$("kills").textContent="KILLS "+kills;$("score").textContent="SCORE "+score;$("healthText").textContent=Math.ceil(health)+" / 100";$("healthFill").style.width=health+"%";$("ammo").innerHTML=ammo+' <small>/ '+reserve+'</small>';$("reloadStatus").textContent=reloadTimer>0?"RELOADING...":"";$("weaponName").textContent=weapons[weaponIndex].name;$("mapName").textContent=(campaign?"LEVEL "+(currentLevel+1)+" / 5 · ":"")+maps[currentMap];$("objective").textContent=freeRoam?"OPEN WORLD // EXPLORE & SURVIVE":(campaign?"CAMPAIGN":"SURVIVAL")+" // SURVIVE "+totalWaves()+" WAVES";$("scopeStatus").textContent=aiming?scopes[scopeIndex]+"× SCOPE":"SCOPE "+scopes[scopeIndex]+"×";}
 function spawnWave(){
  for(let i=enemies.length-1;i>=0;i--)if(!enemies[i].alive)enemies.splice(i,1);
  const count=Math.min((campaign?3+currentLevel:5)+wave*2,20);for(let i=0;i<count;i++){
@@ -415,7 +452,7 @@ function spawnWave(){
  if(!enemies.some(e=>e.alive)){for(let i=0;i<32;i++){const a=i*Math.PI/16,x=playerRoot.position.x+Math.sin(a)*12,z=playerRoot.position.z+Math.cos(a)*12;if(!collides(x,z)){robot(x,z,bossWave()?3:4);break}}}
  toast(bossWave()?"BOSS WAVE "+wave:"WAVE "+wave+" // INCOMING HOSTILES")
 }
-function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;campaign=modeSelect.value==="campaign";currentLevel=Math.max(0,Math.min(campaign?unlocked:4,Number(mapSelect.value)||0));mapSelect.value=String(currentLevel);nextMission.classList.add("hidden");buildMap(currentLevel);resetCars();weaponIndex=Number($<HTMLSelectElement>("weaponSelect").value);weapons.forEach((w,i)=>ammoState[i]={ammo:w.mag,reserve:w.reserve});scopeIndex=Number($<HTMLSelectElement>("scopeSelect").value);aiming=false;firstPerson=false;camera.fov=.93;applyCameraMode();buildGun();health=100;ammo=weapons[weaponIndex].mag;reserve=weapons[weaponIndex].reserve;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("newMission").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
+function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;campaign=modeSelect.value==="campaign";freeRoam=modeSelect.value==="roam";currentLevel=Math.max(0,Math.min(campaign?unlocked:4,Number(mapSelect.value)||0));mapSelect.value=String(currentLevel);nextMission.classList.add("hidden");if(freeRoam){currentLevel=0;mapSelect.value="0";}buildMap(currentLevel);resetCars();weaponIndex=Number($<HTMLSelectElement>("weaponSelect").value);weapons.forEach((w,i)=>ammoState[i]={ammo:w.mag,reserve:w.reserve});scopeIndex=Number($<HTMLSelectElement>("scopeSelect").value);aiming=false;firstPerson=false;camera.fov=.93;applyCameraMode();buildGun();health=100;ammo=weapons[weaponIndex].mag;reserve=weapons[weaponIndex].reserve;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("newMission").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
 function pause(){if(gameState==="playing"){gameState="paused";heldFire=false;touchFiring=false;keys.clear();aiming=false;applyCameraMode();$("menu").classList.remove("hidden");$("start").textContent="RESUME GAME";$("newMission").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='GAME <em>PAUSED</em>';document.exitPointerLock?.()}else if(gameState==="paused"){gameState="playing";$("menu").classList.add("hidden");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}}
 function reload(){if(reloadTimer>0||ammo===weapons[weaponIndex].mag||reserve<=0||gameState!=="playing")return;reloadTimer=weapons[weaponIndex].reload;toast("RELOADING")}
 let audio:AudioContext|undefined;function playShot(){try{audio??=new AudioContext();if(audio.state==="suspended")void audio.resume();const t=audio.currentTime;const n=audio.createBuffer(1,Math.floor(audio.sampleRate*.12),audio.sampleRate);const data=n.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(data.length*.13));const source=audio.createBufferSource();source.buffer=n;const filter=audio.createBiquadFilter();filter.type="lowpass";filter.frequency.value=weaponIndex===2?850:1800;const gain=audio.createGain();gain.gain.value=.19;source.connect(filter).connect(gain).connect(audio.destination);source.start(t)}catch{}}
@@ -581,7 +618,7 @@ for(const e of enemies){
   if(health===0){nextMission.classList.add("hidden");gameState="dead";heldFire=false;touchFiring=false;$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='MISSION <em>FAILED</em>';$("start").textContent="REDEPLOY SOLDIER";document.exitPointerLock?.()}
  }
 }
-if(enemies.every(e=>!e.alive)){spawnTimer+=dt;if(spawnTimer>2.6){if(wave>=totalWaves()){gameState="dead";heldFire=false;touchFiring=false;aiming=false;applyCameraMode();addCoins(campaign?missions[currentLevel].reward:150);
+if(enemies.every(e=>!e.alive)){spawnTimer+=dt;if(spawnTimer>2.6){if(!freeRoam&&wave>=totalWaves()){gameState="dead";heldFire=false;touchFiring=false;aiming=false;applyCameraMode();addCoins(campaign?missions[currentLevel].reward:150);
 if(campaign){unlocked=Math.max(unlocked,Math.min(4,currentLevel+1));if(currentLevel===4)completed=true;try{localStorage.setItem("ra-campaign-v1",JSON.stringify({unlocked,completed}))}catch{}refreshCampaign();if(currentLevel<4)nextMission.classList.remove("hidden")}
 $("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML=campaign?(currentLevel===4?"CAMPAIGN <em>COMPLETE</em>":"LEVEL "+(currentLevel+1)+" <em>COMPLETE</em>"):"MISSION <em>COMPLETE</em>";$("start").textContent="PLAY AGAIN";$("newMission").classList.remove("hidden");document.exitPointerLock?.();updateUI();return}wave++;spawnTimer=0;health=Math.min(100,health+25);reserve+=weapons[weaponIndex].mag*3;addCoins(25);spawnWave()}}
 updateUI()}
