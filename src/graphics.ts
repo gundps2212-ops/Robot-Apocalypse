@@ -29,7 +29,7 @@ export class VisualQuality {
    }
   }catch(e){console.warn("Optional graphics pipeline unavailable",e);this.pipeline?.dispose();this.pipeline=undefined}
   document.documentElement.dataset.quality=levels[q];
-  this.scene.imageProcessingConfiguration.exposure=1.04;this.scene.imageProcessingConfiguration.contrast=1.13;
+  this.scene.imageProcessingConfiguration.exposure=1.0;this.scene.imageProcessingConfiguration.contrast=1.18;this.scene.imageProcessingConfiguration.toneMappingEnabled=true;this.scene.imageProcessingConfiguration.toneMappingType=1;
  }
  update(active:boolean){
   const now=performance.now();if(now-this.last<3000)return;this.last=now;const fps=this.engine.getFps();const label=document.getElementById("qualityReadout");if(label)label.textContent=levels[this.level].toUpperCase()+" · "+Math.round(fps)+" FPS";
@@ -73,11 +73,11 @@ export function dressWorld(scene:Scene,shadow:ShadowGenerator,map:number,base:Me
   }
  }
  // Terrain silhouettes outside the original playable 125m arena. No collision or nav changes.
- for(let i=0;i<18;i++){const angle=i*Math.PI/9;const radius=100+random()*25;const hill=add(MeshBuilder.CreateSphere("distant terrain",{diameter:1,segments:10},scene),map===2?3:0);hill.position.set(Math.cos(angle)*radius,-7,Math.sin(angle)*radius);hill.scaling.set(38+random()*24,17+random()*23,34+random()*28);}
+ for(let i=0;i<18;i++){const angle=i*Math.PI/9;const radius=map===0?265+random()*30:100+random()*25;const hill=add(MeshBuilder.CreateSphere("distant terrain",{diameter:1,segments:10},scene),map===2?3:0);hill.position.set(Math.cos(angle)*radius,-7,Math.sin(angle)*radius);hill.scaling.set(38+random()*24,17+random()*23,34+random()*28);}
  const merged:Mesh[]=[];
  for(let i=0;i<groups.length;i++){if(!groups[i].length)continue;const m=Mesh.MergeMeshes(groups[i],true,true);if(m){m.name="DarkCore scenery "+i;m.isPickable=false;m.receiveShadows=true;if(i!==3)shadow.addShadowCaster(m);merged.push(m)}}
  // Original grass blade geometry, clustered on the existing floor, no colliders.
- if(map===2||map===0){const pos:number[]=[],indices:number[]=[],normals:number[]=[];for(let i=0;i<2200;i++){const x=(random()-.5)*116,z=(random()-.5)*116;if(map===0&&(Math.abs(x)<10||Math.abs(z)<8))continue;const h=.08+random()*.23,w=.025+random()*.04,a=random()*6.28;const dx=Math.cos(a)*w,dz=Math.sin(a)*w,j=pos.length/3;pos.push(x-dx,.025,z-dz,x+dx,.025,z+dz,x+dx*.6,h,z+dz*.6);indices.push(j,j+1,j+2)}VertexData.ComputeNormals(pos,indices,normals);const data=new VertexData();data.positions=pos;data.indices=indices;data.normals=normals;const blades=new Mesh("ground vegetation",scene);data.applyToMesh(blades);const grassMat=mats[3].clone("grass blades");grassMat.backFaceCulling=false;blades.material=grassMat;blades.isPickable=false;blades.receiveShadows=true;merged.push(blades);}
+ if(map===2||map===0){const pos:number[]=[],indices:number[]=[],normals:number[]=[];for(let i=0;i<(map===0?12000:2200);i++){const span=map===0?460:116;const x=(random()-.5)*span,z=(random()-.5)*span;if(map===0&&(Math.abs(x)<10||Math.abs(z)<8||Math.abs(Math.abs(x)-98)<7||Math.abs(Math.abs(z)-98)<7))continue;const h=.08+random()*.23,w=.025+random()*.04,a=random()*6.28;const dx=Math.cos(a)*w,dz=Math.sin(a)*w,j=pos.length/3;pos.push(x-dx,.025,z-dz,x+dx,.025,z+dz,x+dx*.6,h,z+dz*.6);indices.push(j,j+1,j+2)}VertexData.ComputeNormals(pos,indices,normals);const data=new VertexData();data.positions=pos;data.indices=indices;data.normals=normals;const blades=new Mesh("ground vegetation",scene);data.applyToMesh(blades);const grassMat=mats[3].clone("grass blades");grassMat.backFaceCulling=false;blades.material=grassMat;blades.isPickable=false;blades.receiveShadows=true;merged.push(blades);}
  return merged;
 }
 export class ShotVisuals {
