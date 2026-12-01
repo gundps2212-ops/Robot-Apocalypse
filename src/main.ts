@@ -315,6 +315,92 @@ for(const side of [-1,1]){parts.push(rounded("shoulder armor",root,side*.56,1.62
 if(type===2){rb("heavy cannon",.82,1.43,.5,.33,.32,1.5,metal);rb("heavy core",0,1.25,.34,.23,.23,.08,red)}
 if(type===4){rb("ranged cannon",.67,1.45,.7,.27,.27,1.25,metal);rb("shield plate",-.65,1.35,.4,.43,.72,.16,armor)}if(type===5){for(const side of [-1,1]){rb("drone wing",side*.82,1.5,0,.85,.1,.35,metal);rb("drone rotor",side*.9,1.61,0,.5,.08,.5,red)}}const kinds:ModelKind[]=["robot","scout","heavy","boss","gunner","drone"];const visual=models.attach(kinds[type],root,parts,2.2);const e={root,parts,hp:[90,55,170,650,120,65][type],speed:[2.35,3.3,1.7,1.2,1.8,3.8][type],attack:0,type,alive:true,visual};enemies.push(e);return e}
 let gameState:"menu"|"playing"|"paused"|"dead"="menu";
+// Original drivable utility SUVs. Independent from the wrecked-car props.
+type DriveCar={root:TransformNode;wheels:Mesh[];heading:number;speed:number};
+const cars:DriveCar[]=[];let driving:DriveCar|null=null;
+const carPaint=new PBRMaterial("vehicle olive paint",scene);carPaint.albedoColor=new Color3(.24,.30,.18);carPaint.metallic=.35;carPaint.roughness=.46;
+const carGlass=new PBRMaterial("vehicle dark glass",scene);carGlass.albedoColor=new Color3(.055,.095,.13);carGlass.metallic=.25;carGlass.roughness=.19;
+const carTrim=new PBRMaterial("vehicle brushed steel",scene);carTrim.albedoColor=new Color3(.28,.30,.31);carTrim.metallic=.65;carTrim.roughness=.47;
+const tyreMat=mat("vehicle rubber",new Color3(.045,.047,.045));tyreMat.specularColor.set(.04,.04,.04);
+const headLamp=mat("vehicle headlamp",new Color3(.84,.86,.74),new Color3(.48,.45,.30));
+function makeCar(x:number,z:number,heading:number){
+ const root=new TransformNode("drivable SUV",scene);root.position.set(x,elevation(x,z),z);root.rotation.y=heading;
+ const wheels:Mesh[]=[];
+ function panel(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:StandardMaterial|PBRMaterial){
+  const b=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.parent=root;b.position.set(x,y,z);b.material=m;b.receiveShadows=true;b.isPickable=false;shadows.addShadowCaster(b);return b;
+ }
+ panel("SUV chassis",0,.58,0,1.92,.48,4.20,carTrim);
+ panel("SUV body",0,.92,0,1.98,.63,4.24,carPaint);
+ panel("SUV bonnet",0,1.25,1.28,1.91,.18,1.43,carPaint);
+ panel("SUV cabin",0,1.57,-.53,1.66,.75,2.12,carPaint);
+ panel("SUV roof",0,1.98,-.53,1.77,.12,2.17,carPaint);
+ const windshield=panel("windshield",0,1.58,.56,1.55,.59,.05,carGlass);windshield.rotation.x=-.20;
+ panel("rear window",0,1.6,-1.62,1.48,.49,.045,carGlass);
+ panel("front bumper",0,.64,2.15,2.04,.25,.18,carTrim);
+ panel("rear bumper",0,.64,-2.15,2.04,.25,.18,carTrim);
+ panel("front grille",0,1.03,2.133,1.08,.31,.06,tyreMat);
+ for(let j=0;j<5;j++)panel("grille bar",0,.91+j*.058,2.17,1.04,.018,.025,carTrim);
+ for(const side of [-1,1]){
+  for(const z of [-1.04,-.05])panel("side window",side*.84,1.60,z,.035,.47,.80,carGlass);
+  panel("door seam",side*1.0,1.01,-.53,.026,.42,.03,tyreMat);
+  panel("door handle",side*1.01,1.19,-.27,.045,.055,.20,carTrim);
+  panel("mirror",side*1.04,1.51,.52,.28,.15,.19,carTrim);
+  panel("headlight",side*.72,1.03,2.15,.43,.26,.055,headLamp);
+  panel("tail light",side*.76,1.02,-2.15,.28,.29,.055,red);
+  panel("roof rail",side*.66,2.09,-.55,.07,.10,1.85,carTrim);
+  for(const z of [-1.33,1.33]){
+   const mount=new TransformNode("wheel axle",scene);mount.parent=root;mount.position.set(side*.98,.44,z);mount.rotation.z=Math.PI/2;
+   const wheel=MeshBuilder.CreateCylinder("SUV tire",{diameter:.83,height:.32,tessellation:24},scene);wheel.parent=mount;wheel.material=tyreMat;shadows.addShadowCaster(wheel);wheels.push(wheel);
+   const rim=MeshBuilder.CreateCylinder("SUV rim",{diameter:.49,height:.34,tessellation:16},scene);rim.parent=wheel;rim.material=carTrim;
+   for(let k=0;k<5;k++){const spoke=MeshBuilder.CreateBox("rim spoke",{width:.04,height:.355,depth:.42},scene);spoke.parent=wheel;spoke.rotation.y=k*Math.PI/5;spoke.material=carTrim;}
+  }
+ }
+ cars.push({root,wheels,heading,speed:0});
+}
+function resetCars(){
+ driving=null;for(const car of cars){for(const m of car.root.getChildMeshes())shadows.removeShadowCaster(m);car.root.dispose()}cars.length=0;
+ if(currentMap===0){for(const [x,z,h] of [[4,7,0],[-5,-18,Math.PI],[98,12,0],[-98,70,Math.PI],[130,98,Math.PI/2],[-150,-98,-Math.PI/2]])if(!collides(x,z))makeCar(x,z,h);}
+}
+function nearestCar(){
+ let best:DriveCar|null=null,d=3.8;
+ for(const car of cars){const k=Math.hypot(car.root.position.x-playerRoot.position.x,car.root.position.z-playerRoot.position.z);if(k<d){best=car;d=k;}}
+ return best;
+}
+function toggleCar(){
+ if(gameState!=="playing")return;
+ if(driving){
+  const c=driving,p=c.root.position;
+  if(Math.abs(c.speed)>2){toast("STOP VEHICLE BEFORE EXITING");return}
+  for(let i=0;i<8;i++){const a=c.heading+i*Math.PI/4,x=p.x+Math.cos(a)*2.8,z=p.z+Math.sin(a)*2.8;if(collides(x,z)||cars.some(v=>Math.hypot(v.root.position.x-x,v.root.position.z-z)<2.2))continue;
+   playerRoot.position.set(x,elevation(x,z),z);yaw=c.heading;driving=null;applyCameraMode();toast("VEHICLE EXITED");return;}
+  toast("NO SAFE EXIT");return;
+ }
+ const c=nearestCar();if(!c){toast("MOVE CLOSER TO A VEHICLE");return}
+ driving=c;c.speed=0;yaw=c.heading;pitch=0;firstPerson=false;aiming=false;heldFire=false;touchFiring=false;playerRoot.position.copyFrom(c.root.position);applyCameraMode();toast("DRIVING // WASD · E EXIT");
+}
+function vehicleBlocked(c:DriveCar,x:number,z:number,h:number){
+ for(const a of [-1.65,0,1.65])for(const b of [-.83,.83]){
+  if(collides(x+Math.sin(h)*a+Math.cos(h)*b,z+Math.cos(h)*a-Math.sin(h)*b))return true;
+ }
+ return cars.some(v=>v!==c&&Math.hypot(x-v.root.position.x,z-v.root.position.z)<3.25);
+}
+function driveTick(c:DriveCar,dt:number,f:number,steer:number){
+ const target=f>=0?f*22:f*8;
+ c.speed=Scalar.Lerp(c.speed,target,Math.min(1,dt*(Math.abs(f)>.03?1.8:4)));
+ if(keys.has("Space"))c.speed*=Math.max(0,1-dt*6);
+ const h=c.heading+steer*Math.min(1,Math.abs(c.speed)/3)*Math.sign(c.speed)*1.35*dt;
+ const p=c.root.position,x=p.x+Math.sin(h)*c.speed*dt,z=p.z+Math.cos(h)*c.speed*dt;
+ if(!vehicleBlocked(c,x,z,h)){p.x=x;p.z=z;c.heading=h;for(const w of c.wheels)w.rotation.y+=c.speed*dt/.415;}else c.speed=0;
+ p.y=elevation(p.x,p.z);c.root.rotation.y=c.heading;
+ playerRoot.position.copyFrom(p);yaw=c.heading;pitch=0;
+ const goal=p.add(new Vector3(-Math.sin(yaw)*6.8,3.5,-Math.cos(yaw)*6.8));goal.y=Math.max(goal.y,elevation(goal.x,goal.z)+.8);
+ camera.position=Vector3.Lerp(camera.position,goal,Math.min(1,dt*5));camera.setTarget(p.add(new Vector3(Math.sin(yaw)*5,1.2,Math.cos(yaw)*5)));
+}
+const carButton=document.createElement("button");carButton.textContent="ENTER SUV / E";carButton.style.cssText="position:absolute;right:24px;top:55%;z-index:9;padding:12px;background:#12202de6;color:#ffda82;border:1px solid #839399;border-radius:5px;display:none";$("app").append(carButton);
+carButton.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();toggleCar()});
+window.addEventListener("keydown",e=>{if(e.code==="KeyE"&&!e.repeat)toggleCar()});
+function updateCarUI(){const show=gameState==="playing"&&(!!driving||!!nearestCar());carButton.style.display=show?"block":"none";carButton.textContent=driving?"EXIT / E · "+Math.round(Math.abs(driving.speed)*3.6)+" km/h":"ENTER SUV / E";}
+
 let heldFire=false,firstPerson=false;let health=100,ammo=30,reserve=180,kills=0,score=0,wave=1,fireTimer=0,reloadTimer=0,spawnTimer=0,yaw=0,pitch=0,sprint=false;
 const keys=new Set<string>();const move={x:0,y:0};let touchFiring=false,joystickPointer=-1,aimPointer=-1,lastAim={x:0,y:0};
 function toast(t:string){$("toast").textContent=t;window.setTimeout(()=>{if($("toast").textContent===t)$("toast").textContent=""},1800)}
@@ -329,11 +415,11 @@ function spawnWave(){
  if(!enemies.some(e=>e.alive)){for(let i=0;i<32;i++){const a=i*Math.PI/16,x=playerRoot.position.x+Math.sin(a)*12,z=playerRoot.position.z+Math.cos(a)*12;if(!collides(x,z)){robot(x,z,bossWave()?3:4);break}}}
  toast(bossWave()?"BOSS WAVE "+wave:"WAVE "+wave+" // INCOMING HOSTILES")
 }
-function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;campaign=modeSelect.value==="campaign";currentLevel=Math.max(0,Math.min(campaign?unlocked:4,Number(mapSelect.value)||0));mapSelect.value=String(currentLevel);nextMission.classList.add("hidden");buildMap(currentLevel);weaponIndex=Number($<HTMLSelectElement>("weaponSelect").value);weapons.forEach((w,i)=>ammoState[i]={ammo:w.mag,reserve:w.reserve});scopeIndex=Number($<HTMLSelectElement>("scopeSelect").value);aiming=false;firstPerson=false;camera.fov=.93;applyCameraMode();buildGun();health=100;ammo=weapons[weaponIndex].mag;reserve=weapons[weaponIndex].reserve;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("newMission").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
+function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;campaign=modeSelect.value==="campaign";currentLevel=Math.max(0,Math.min(campaign?unlocked:4,Number(mapSelect.value)||0));mapSelect.value=String(currentLevel);nextMission.classList.add("hidden");buildMap(currentLevel);resetCars();weaponIndex=Number($<HTMLSelectElement>("weaponSelect").value);weapons.forEach((w,i)=>ammoState[i]={ammo:w.mag,reserve:w.reserve});scopeIndex=Number($<HTMLSelectElement>("scopeSelect").value);aiming=false;firstPerson=false;camera.fov=.93;applyCameraMode();buildGun();health=100;ammo=weapons[weaponIndex].mag;reserve=weapons[weaponIndex].reserve;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("newMission").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
 function pause(){if(gameState==="playing"){gameState="paused";heldFire=false;touchFiring=false;keys.clear();aiming=false;applyCameraMode();$("menu").classList.remove("hidden");$("start").textContent="RESUME GAME";$("newMission").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='GAME <em>PAUSED</em>';document.exitPointerLock?.()}else if(gameState==="paused"){gameState="playing";$("menu").classList.add("hidden");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}}
 function reload(){if(reloadTimer>0||ammo===weapons[weaponIndex].mag||reserve<=0||gameState!=="playing")return;reloadTimer=weapons[weaponIndex].reload;toast("RELOADING")}
 let audio:AudioContext|undefined;function playShot(){try{audio??=new AudioContext();if(audio.state==="suspended")void audio.resume();const t=audio.currentTime;const n=audio.createBuffer(1,Math.floor(audio.sampleRate*.12),audio.sampleRate);const data=n.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(data.length*.13));const source=audio.createBufferSource();source.buffer=n;const filter=audio.createBiquadFilter();filter.type="lowpass";filter.frequency.value=weaponIndex===2?850:1800;const gain=audio.createGain();gain.gain.value=.19;source.connect(filter).connect(gain).connect(audio.destination);source.start(t)}catch{}}
-function shoot(){if(gameState!=="playing"||fireTimer>0||reloadTimer>0)return;if(ammo<=0){reload();return}ammo--;fireTimer=weapons[weaponIndex].delay;
+function shoot(){if(driving||gameState!=="playing"||fireTimer>0||reloadTimer>0)return;if(ammo<=0){reload();return}ammo--;fireTimer=weapons[weaponIndex].delay;
 const origin=aiming||firstPerson?camera.position.clone():playerRoot.position.add(new Vector3(0,1.55,0));playShot();
 const aimRay=camera.getForwardRay(weapons[weaponIndex].range);const aimPoint=aimRay.origin.add(aimRay.direction.scale(35));
 const dir=aimPoint.subtract(origin).normalize();
@@ -344,7 +430,7 @@ for(const e of enemies){if(!e.alive)continue;const radius=e.type===3?3.4:e.type=
 if(hitTarget&&!blockers.some(b=>{for(let d=0;d<hitDistance;d+=.5){const p=origin.add(dir.scale(d));if(p.y-elevation(p.x,p.z)<6&&Math.abs(p.x-b.x)<b.w/2&&Math.abs(p.z-b.z)<b.d/2)return true}return false})){hitTarget.hp-=weapons[weaponIndex].damage;const flash=MeshBuilder.CreateSphere("impact",{diameter:.25},scene);flash.position=origin.add(dir.scale(hitDistance));flash.material=orange;setTimeout(()=>flash.dispose(),75);if(hitTarget.hp<=0){hitTarget.alive=false;kills++;score+=hitTarget.type===3?1000:hitTarget.type===2?250:100;addCoins(hitTarget.type===3?100:hitTarget.type===2?25:10);hitTarget.visual?.dispose();hitTarget.parts.forEach(p=>p.dispose());hitTarget.root.dispose();toast("+ "+(hitTarget.type===2?250:100)+" // ROBOT DESTROYED")}}
 updateUI()}
 function collides(x:number,z:number){const limit=currentMap===0?CITY_LIMIT:ARENA_LIMIT;if(Math.abs(x)>limit||Math.abs(z)>limit)return true;return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.5&&Math.abs(z-b.z)<b.d/2+.5)}
-window.addEventListener("keydown",e=>{keys.add(e.code);if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyR")reload();if(e.code==="Escape")pause();if(e.code==="KeyQ"&&!e.repeat&&gameState==="playing")toggleScope();if(/^Digit[1-5]$/.test(e.code)&&!e.repeat&&gameState==="playing")switchWeapon(Number(e.code.slice(-1))-1);if(e.code==="KeyV"&&!e.repeat){firstPerson=!firstPerson;applyCameraMode()}});
+window.addEventListener("keydown",e=>{keys.add(e.code);if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyR")reload();if(e.code==="Escape")pause();if(e.code==="KeyQ"&&!e.repeat&&gameState==="playing")toggleScope();if(/^Digit[1-5]$/.test(e.code)&&!e.repeat&&gameState==="playing")switchWeapon(Number(e.code.slice(-1))-1);if(e.code==="KeyV"&&!e.repeat&&!driving){firstPerson=!firstPerson;applyCameraMode()}});
 window.addEventListener("keyup",e=>keys.delete(e.code));
 canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&gameState==="playing"){if(e.button===2){toggleScope();return}if(e.button!==0)return;if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();else{heldFire=true;shoot()}}});
 canvas.addEventListener("contextmenu",e=>e.preventDefault());window.addEventListener("pointerup",e=>{if(e.button===0)heldFire=false});window.addEventListener("blur",()=>{heldFire=false;touchFiring=false;keys.clear();if(gameState==="playing")pause()});
@@ -453,6 +539,7 @@ if(heldFire||touchFiring||keys.has("Space"))shoot();
 let forward=(keys.has("KeyW")||keys.has("ArrowUp")?1:0)-(keys.has("KeyS")||keys.has("ArrowDown")?1:0)+move.y;
 let sideways=(keys.has("KeyD")||keys.has("ArrowRight")?1:0)-(keys.has("KeyA")||keys.has("ArrowLeft")?1:0)+move.x;
 const size=Math.hypot(forward,sideways);if(size>1){forward/=size;sideways/=size}
+if(driving){driveTick(driving,dt,forward,sideways);}else{
 const speed=(keys.has("ShiftLeft")||keys.has("ShiftRight")||sprint?8.1:5.3)*dt;
 const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,dz=(Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed;
 if(!collides(playerRoot.position.x+dx,playerRoot.position.z))playerRoot.position.x+=dx;
@@ -461,6 +548,7 @@ playerRoot.position.y=elevation(playerRoot.position.x,playerRoot.position.z);pla
 const back=new Vector3(-Math.sin(yaw)*3.8+Math.cos(yaw)*1.10,2.45-pitch*2,-Math.cos(yaw)*3.8-Math.sin(yaw)*1.10);
 const goal=playerRoot.position.add(firstPerson||aiming?new Vector3(0,1.9,0):back);goal.y=Math.max(goal.y,elevation(goal.x,goal.z)+.7);camera.position=firstPerson||aiming?goal:Vector3.Lerp(camera.position,goal,Math.min(1,dt*8));
 camera.setTarget(playerRoot.position.add(new Vector3(Math.sin(yaw)*9,1.55+Math.sin(pitch)*9,Math.cos(yaw)*9)));
+}
 refreshNav(dt);
 for(const e of enemies){
  if(!e.alive||gameState!=="playing")continue;
@@ -497,19 +585,19 @@ if(enemies.every(e=>!e.alive)){spawnTimer+=dt;if(spawnTimer>2.6){if(wave>=totalW
 if(campaign){unlocked=Math.max(unlocked,Math.min(4,currentLevel+1));if(currentLevel===4)completed=true;try{localStorage.setItem("ra-campaign-v1",JSON.stringify({unlocked,completed}))}catch{}refreshCampaign();if(currentLevel<4)nextMission.classList.remove("hidden")}
 $("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML=campaign?(currentLevel===4?"CAMPAIGN <em>COMPLETE</em>":"LEVEL "+(currentLevel+1)+" <em>COMPLETE</em>"):"MISSION <em>COMPLETE</em>";$("start").textContent="PLAY AGAIN";$("newMission").classList.remove("hidden");document.exitPointerLock?.();updateUI();return}wave++;spawnTimer=0;health=Math.min(100,health+25);reserve+=weapons[weaponIndex].mag*3;addCoins(25);spawnWave()}}
 updateUI()}
-function applyCameraMode(){const visible=!firstPerson&&!aiming;if(soldierVisual){for(const n of playerRoot.getChildren())if(n.name==="soldier visual"&&n instanceof TransformNode)n.setEnabled(visible)}else for(const m of playerParts)m.setEnabled(visible);if(gunVisual){gunVisual.pivot.setEnabled(visible);for(const m of gunParts)m.setEnabled(false)}else for(const m of gunParts)m.setEnabled(visible);$("scopeOverlay").classList.toggle("hidden",!aiming);visualFov=aiming?2*Math.atan(Math.tan(.93/2)/scopes[scopeIndex]):.93}
+function applyCameraMode(){const visible=!driving&&!firstPerson&&!aiming;if(soldierVisual){for(const n of playerRoot.getChildren())if(n.name==="soldier visual"&&n instanceof TransformNode)n.setEnabled(visible)}else for(const m of playerParts)m.setEnabled(visible);if(gunVisual){gunVisual.pivot.setEnabled(visible);for(const m of gunParts)m.setEnabled(false)}else for(const m of gunParts)m.setEnabled(visible);$("scopeOverlay").classList.toggle("hidden",!aiming);visualFov=aiming?2*Math.atan(Math.tan(.93/2)/scopes[scopeIndex]):.93}
 const ammoState=weapons.map(w=>({ammo:w.mag as number,reserve:w.reserve as number}));
-function switchWeapon(index:number){if(gameState!=="playing"||index===weaponIndex)return;ammoState[weaponIndex]={ammo,reserve};weaponIndex=index;({ammo,reserve}=ammoState[index]);reloadTimer=0;fireTimer=.2;buildGun();updateUI()}
-function toggleScope(){if(gameState!=="playing")return;aiming=!aiming;applyCameraMode();updateUI()}
+function switchWeapon(index:number){if(driving||gameState!=="playing"||index===weaponIndex)return;ammoState[weaponIndex]={ammo,reserve};weaponIndex=index;({ammo,reserve}=ammoState[index]);reloadTimer=0;fireTimer=.2;buildGun();updateUI()}
+function toggleScope(){if(driving||gameState!=="playing")return;aiming=!aiming;applyCameraMode();updateUI()}
 $("scopeStatus").addEventListener("click",toggleScope);$("newMission").addEventListener("click",()=>{if(gameState==="paused"||gameState==="dead")start()});$("nextWeapon").addEventListener("click",()=>switchWeapon((weaponIndex+1)%weapons.length));
 $("buySkin").addEventListener("click",()=>{const i=Number($<HTMLSelectElement>("skinSelect").value);if(!profile.owned.includes(i)){if(profile.coins<skins[i].cost){$("shopMessage").textContent="Not enough coins";return}profile.coins-=skins[i].cost;profile.owned.push(i)}profile.skin=i;weaponMat.diffuseColor=Color3.FromHexString(skins[i].color);buildGun();saveProfile(profile);refreshShop();$("shopMessage").textContent=skins[i].name+" equipped"});
 refreshShop();buildGun();
-$("cameraMode").addEventListener("click",()=>{firstPerson=!firstPerson;applyCameraMode()});
+$("cameraMode").addEventListener("click",()=>{if(driving)return;firstPerson=!firstPerson;applyCameraMode()});
 // Tactical overview uses the same collision footprints as gameplay.
 const overview=document.createElement("div");overview.style.cssText="position:absolute;inset:0;z-index:15;background:#07101bd9;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#eaf1f8;pointer-events:none";
 const mapTitle=document.createElement("strong");mapTitle.textContent="TACTICAL MAP · M TO CLOSE";overview.append(mapTitle);
 const mapCanvas=document.createElement("canvas");mapCanvas.width=480;mapCanvas.height=480;mapCanvas.style.cssText="width:min(76vw,65vh);height:auto;border:1px solid #a4b1ae;box-shadow:0 0 30px #0008";overview.append(mapCanvas);
-const legend=document.createElement("div");legend.textContent="▲ PLAYER   ·   RED ROBOTS   ·   GRAY STRUCTURES";legend.style.fontSize="12px";overview.append(legend);$("app").append(overview);
+const legend=document.createElement("div");legend.textContent="▲ PLAYER   ·   RED ROBOTS   ·   GRAY STRUCTURES   ·   BLUE VEHICLES";legend.style.fontSize="12px";overview.append(legend);$("app").append(overview);
 const openMapButton=document.createElement("button");openMapButton.textContent="MAP / M";openMapButton.style.cssText="position:absolute;right:26px;top:345px;z-index:16;padding:9px 13px;background:#101c29dd;color:#f8d77b;border:1px solid #80949f;border-radius:3px";$("app").append(openMapButton);
 let mapOpen=false;
 function toggleOverview(){if(gameState!=="playing"&&!mapOpen)return;mapOpen=!mapOpen;overview.style.display=mapOpen?"flex":"none";openMapButton.textContent=mapOpen?"CLOSE MAP":"MAP / M";}
@@ -530,11 +618,12 @@ function drawOverview(){
  }
  c.fillStyle="#92989b";for(const b of blockers)c.fillRect(px(b.x-b.w/2),pz(b.z+b.d/2),Math.max(1,b.w*k),Math.max(1,b.d*k));
  for(const e of enemies){if(!e.alive)continue;c.fillStyle="#ff5151";c.beginPath();c.arc(px(e.root.position.x),pz(e.root.position.z),e.type===3?5:3,0,Math.PI*2);c.fill()}
+ c.fillStyle="#65c8ff";for(const car of cars)c.fillRect(px(car.root.position.x)-3,pz(car.root.position.z)-3,6,6);
  c.save();c.translate(px(playerRoot.position.x),pz(playerRoot.position.z));c.rotate(yaw);c.fillStyle="#ffdb57";c.beginPath();c.moveTo(0,-9);c.lineTo(6,6);c.lineTo(-6,6);c.closePath();c.fill();c.restore();
 }
 const radar=$<HTMLCanvasElement>("radar");const rc=radar.getContext("2d")!;
 function drawRadar(){rc.clearRect(0,0,128,128);rc.fillStyle="#08101dcc";rc.beginPath();rc.arc(64,64,63,0,Math.PI*2);rc.fill();rc.strokeStyle="#8ca0a5";rc.stroke();rc.strokeStyle="#ffffff22";rc.beginPath();rc.arc(64,64,32,0,Math.PI*2);rc.stroke();for(const e of enemies){if(!e.alive)continue;const dx=e.root.position.x-playerRoot.position.x,dz=e.root.position.z-playerRoot.position.z;const x=64+(dx*Math.cos(yaw)-dz*Math.sin(yaw))*1.4,y=64-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*1.4;if(Math.hypot(x-64,y-64)>59)continue;rc.fillStyle=e.type===3?"#ffad34":"#ff403e";rc.beginPath();rc.arc(x,y,e.type===3?5:3,0,Math.PI*2);rc.fill()}rc.fillStyle="#ffde66";rc.beginPath();rc.moveTo(64,55);rc.lineTo(59,69);rc.lineTo(69,69);rc.closePath();rc.fill()}
 const deploy=$<HTMLButtonElement>("start");deploy.disabled=true;deploy.textContent="LOADING MODELS…";models.load(message=>{deploy.textContent=message}).then(()=>{soldierVisual=models.attach("soldier",playerRoot,playerParts,2.25);currentMap=-1;buildMap(0);buildGun();applyCameraMode();const missing=["soldier","robot","ar","boss"].filter(k=>!models.has(k as ModelKind));$("assetStatus").textContent=missing.length?"Missing art: "+missing.join(", ")+" — run npm run assets":"Detailed art pack loaded";}).catch(console.warn).finally(()=>{deploy.disabled=false;deploy.textContent="DEPLOY SOLDIER"});
-engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tick(dt);shotVisuals.tick(dt);camera.fov=Scalar.Lerp(camera.fov,visualFov,1-Math.exp(-dt*14));visualRecoil*=Math.exp(-dt*18);if(gunVisual){gunVisual.pivot.position.z=-visualRecoil}scene.render();drawRadar();drawOverview();quality.update(gameState==="playing")});
+engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tick(dt);shotVisuals.tick(dt);camera.fov=Scalar.Lerp(camera.fov,visualFov,1-Math.exp(-dt*14));visualRecoil*=Math.exp(-dt*18);if(gunVisual){gunVisual.pivot.position.z=-visualRecoil}scene.render();drawRadar();drawOverview();updateCarUI();quality.update(gameState==="playing")});
 window.addEventListener("resize",()=>engine.resize());
 updateUI();
