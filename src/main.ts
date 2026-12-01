@@ -2,10 +2,32 @@ import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLi
 import "./style.css";
 import { GameModels, type ModelKind } from "./models";
 import { VisualQuality, dressWorld, ShotVisuals } from "./graphics";
-import { weapons, skins, maps, scopes, readProfile, saveProfile } from "./loadout";
+import { weapons, skins, scopes, readProfile, saveProfile } from "./loadout";
 
 const $ = <T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const canvas=$<HTMLCanvasElement>("game");
+const maps=["Ruined City","Desert Outpost","Forest Resistance","AI Research Base","Final Core Zone"] as const;
+const missions=[{waves:3,reward:100},{waves:4,reward:180},{waves:5,reward:250},{waves:6,reward:350},{waves:7,reward:600}];
+let unlocked=0,completed=false;
+try{const p=JSON.parse(localStorage.getItem("ra-campaign-v1")||"null");if(p){unlocked=Math.max(0,Math.min(4,Math.floor(Number(p.unlocked)||0)));completed=p.completed===true}}catch{}
+let campaign=true,currentLevel=0;
+const modeSelect=document.createElement("select");modeSelect.id="campaignMode";modeSelect.innerHTML='<option value="campaign">Campaign</option><option value="survival">Survival / Free play</option>';
+const mapSelect=$<HTMLSelectElement>("mapSelect");
+const modeLabel=document.createElement("label");modeLabel.textContent="GAME MODE";modeLabel.append(modeSelect);mapSelect.closest("label")!.before(modeLabel);
+mapSelect.add(new Option(maps[4],"4"));
+const missionInfo=document.createElement("p");missionInfo.id="campaignInfo";missionInfo.style.cssText="font-size:13px;color:#f4c76a;margin:8px 0";
+modeLabel.parentElement!.after(missionInfo);
+const nextMission=document.createElement("button");nextMission.id="nextCampaign";nextMission.className="hidden";nextMission.type="button";nextMission.textContent="NEXT LEVEL →";$("start").before(nextMission);
+function refreshCampaign(){
+ const isCampaign=modeSelect.value==="campaign";
+ for(let i=0;i<maps.length;i++){const opt=mapSelect.options[i];opt.disabled=isCampaign&&i>unlocked;opt.textContent=(isCampaign?"Level "+(i+1)+" · ":"")+maps[i]+(opt.disabled?" · Locked":"")}
+ if(mapSelect.selectedOptions[0]?.disabled)mapSelect.value=String(unlocked);
+ const i=Number(mapSelect.value);missionInfo.textContent=isCampaign?"Campaign · "+missions[i].waves+" waves · "+missions[i].reward+" coins · "+(completed?"Campaign cleared":(unlocked+1)+"/5 levels unlocked"):"Survival · 10 waves · all maps available";
+}
+modeSelect.addEventListener("change",refreshCampaign);mapSelect.addEventListener("change",refreshCampaign);refreshCampaign();
+nextMission.addEventListener("click",()=>{if(gameState!=="dead"||!campaign||currentLevel>=4)return;modeSelect.value="campaign";mapSelect.value=String(currentLevel+1);refreshCampaign();start()});
+const totalWaves=()=>campaign?missions[currentLevel].waves:10;
+const bossWave=()=>campaign?(currentLevel>=2&&wave===totalWaves()):wave%5===0;
 const engine=new Engine(canvas,true,{stencil:true,antialias:true});
 engine.setHardwareScalingLevel(Math.min(2,Math.max(1,window.devicePixelRatio/1.5)));
 const scene=new Scene(engine);
@@ -42,7 +64,7 @@ function box(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m
 let mapMeshes:AbstractMesh[]=[];let currentMap=-1;const propVisuals:{root:TransformNode;visual:NonNullable<ReturnType<GameModels["attach"]>>}[]=[];
 const sand=mat("sand",new Color3(.58,.41,.24)),grass=mat("forest floor",new Color3(.19,.26,.13)),bark=mat("bark",new Color3(.28,.19,.12)),leaves=mat("foliage",new Color3(.21,.36,.15)),baseFloor=mat("base floor",new Color3(.15,.22,.28));
 loadSurface(grass,"forest",28);
-function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.material=[concrete,sand,grass,baseFloor][id];centerRoad.setEnabled(id===0||id===3);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===2?.009:.0045;sun.diffuse=id===3?new Color3(.55,.75,1):new Color3(1,.79,.59);
+function buildMap(id:number){if(id===currentMap)return;currentMap=id;for(const p of propVisuals){p.visual.dispose();p.root.dispose()}propVisuals.length=0;for(const m of mapMeshes){shadows.removeShadowCaster(m);m.dispose()}mapMeshes=[];blockers.length=0;const before=new Set(scene.meshes);ground.material=[concrete,sand,grass,baseFloor,baseFloor][id];centerRoad.setEnabled(id===0||id===3||id===4);crossRoad.setEnabled(id===0);const colors=[new Color3(.60,.48,.39),new Color3(.79,.64,.44),new Color3(.35,.48,.48),new Color3(.13,.22,.34),new Color3(.23,.19,.22)];const color=colors[id];scene.clearColor=new Color4(color.r,color.g,color.b,1);scene.fogColor=color;scene.fogDensity=id===2?.009:.0045;sun.diffuse=id>=3?new Color3(.81,.89,1):new Color3(1,.88,.73);sun.intensity=id===4?1.7:2.0;sky.intensity=id>=3?.65:.85;
 function placeProp(kind:ModelKind,x:number,z:number,size:number,rotation:number){const root=new TransformNode(kind+" prop",scene);root.position.set(x,0,z);root.rotation.y=rotation;const visual=models.attach(kind,root,[],size,"prop");if(!visual){root.dispose();return false}propVisuals.push({root,visual});return true}
 function cover(x:number,z:number,w:number,h:number,d:number,m:StandardMaterial){box("cover",x,h/2,z,w,h,d,m);blockers.push({x,z,w,d})}
 if(id===0){for(let i=-5;i<=5;i++){if(i===0)continue;
@@ -92,7 +114,7 @@ for(let i=0;i<36;i++){const x=(Math.sin(i*17.13)*53),z=(Math.cos(i*9.71)*53);if(
 for(let i=0;i<8;i++){const x=(i%2===0?-1:1)*(6+i%3),z=-47+i*13;if(Math.hypot(x,z)<7)continue;if(placeProp("car",x,z,4.5,0)){blockers.push({x,z,w:3,d:5});continue}cover(x,z,2.2,1.25,4.6,metal);box("wreck cabin",x,1.45,z-.4,1.8,.7,2,enemyDark,false);for(const side of [-1,1])for(const dz of [-1.3,1.3]){const wheel=MeshBuilder.CreateCylinder("wreck wheel",{diameter:.8,height:.35,tessellation:10},scene);wheel.rotation.z=Math.PI/2;wheel.position.set(x+side*1.12,.4,z+dz);wheel.material=enemyDark;}}}
 else if(id===1){for(let i=0;i<18;i++){const x=Math.sin(i*2.4)*49,z=Math.cos(i*3.7)*50;if(Math.hypot(x,z)<10)continue;cover(x,z,4+i%5,1.8+i%3,4,sand);box("outpost roof",x,2+i%3,z,5,.2,5,metal,false)}for(let i=0;i<10;i++)cover((i%2?1:-1)*13,-45+i*10,3,1.3,1.6,metal)}
 else if(id===2){for(let i=0;i<55;i++){const x=Math.sin(i*2.79)*53,z=Math.cos(i*4.43)*53;if(Math.hypot(x,z)<9)continue;const h=3+i%4;const trunk=MeshBuilder.CreateCylinder("tree trunk",{diameter:.65,height:h,tessellation:7},scene);trunk.position.set(x,h/2,z);trunk.material=bark;const crown=MeshBuilder.CreateSphere("tree crown",{diameter:1,segments:8},scene);crown.position.set(x,h,z);crown.scaling.set(3,4,3);crown.material=leaves;blockers.push({x,z,w:1,d:1})}for(let i=0;i<5;i++)cover(-20+i*10,18+(i%2)*8,5,2.8,5,concrete)}
-else{for(let i=0;i<12;i++){const x=(i%2?1:-1)*(13+Math.floor(i/6)*12),z=-38+(i%6)*15;cover(x,z,8,5,9,metal);box("energy strip",x+(x>0?-4.05:4.05),3,z,.12,.18,8,skin,false)}for(let i=0;i<6;i++)cover(-43+i*16,37,5,2,3,enemyDark)}
+else if(id===3){for(let i=0;i<12;i++){const x=(i%2?1:-1)*(13+Math.floor(i/6)*12),z=-38+(i%6)*15;cover(x,z,8,5,9,metal);box("energy strip",x+(x>0?-4.05:4.05),3,z,.12,.18,8,skin,false)}for(let i=0;i<6;i++)cover(-43+i*16,37,5,2,3,enemyDark)}else{for(let i=0;i<8;i++){const a=i*Math.PI/4;cover(Math.sin(a)*35,Math.cos(a)*35,7,9,7,metal)}for(const x of [-19,19])for(const z of [-14,14])cover(x,z,4,2.6,5,enemyDark);cover(0,42,20,12,8,metal);box("core red facade",0,7,37.9,12,.35,.18,red,false)}
 for(let i=0;i<8;i++){const x=(i%2?1:-1)*11,z=-48+i*13;if(Math.hypot(x,z)<8||blockers.some(b=>Math.abs(x-b.x)<b.w/2+2&&Math.abs(z-b.z)<b.d/2+2))continue;const kind=id===0?"barrier":"crate";if(placeProp(kind,x,z,2.5,i*Math.PI/2))blockers.push({x,z,w:2.5,d:2.5})}
 // Visual-only props sit within existing obstacle footprints or stay below ankle height.
 if(id===0){for(const b of blockers.filter(b=>b.w===11&&b.d===10).slice(0,10)){placeProp("lamp",b.x+(b.x>0?-4.1:4.1),b.z+3.5,4.5,0);placeProp("tyre",b.x+(b.x>0?-4.7:4.7),b.z-3,.55,0)}}else if(id===2||id===1){for(const b of blockers.filter(b=>id===2?b.w===1:b.w>=4).slice(0,14)){placeProp(id===2?"fern":"rock",b.x,b.z,id===2?.65:.5,0)}}
@@ -134,18 +156,18 @@ let gameState:"menu"|"playing"|"paused"|"dead"="menu";
 let heldFire=false,firstPerson=false;let health=100,ammo=30,reserve=180,kills=0,score=0,wave=1,fireTimer=0,reloadTimer=0,spawnTimer=0,yaw=0,pitch=0,sprint=false;
 const keys=new Set<string>();const move={x:0,y:0};let touchFiring=false,joystickPointer=-1,aimPointer=-1,lastAim={x:0,y:0};
 function toast(t:string){$("toast").textContent=t;window.setTimeout(()=>{if($("toast").textContent===t)$("toast").textContent=""},1800)}
-function updateUI(){$("wave").textContent="WAVE "+wave+"/10";$("kills").textContent="KILLS "+kills;$("score").textContent="SCORE "+score;$("healthText").textContent=Math.ceil(health)+" / 100";$("healthFill").style.width=health+"%";$("ammo").innerHTML=ammo+' <small>/ '+reserve+'</small>';$("reloadStatus").textContent=reloadTimer>0?"RELOADING...":"";$("weaponName").textContent=weapons[weaponIndex].name;$("mapName").textContent=maps[currentMap];$("scopeStatus").textContent=aiming?scopes[scopeIndex]+"× SCOPE":"SCOPE "+scopes[scopeIndex]+"×";}
+function updateUI(){$("wave").textContent="WAVE "+wave+"/"+totalWaves();$("kills").textContent="KILLS "+kills;$("score").textContent="SCORE "+score;$("healthText").textContent=Math.ceil(health)+" / 100";$("healthFill").style.width=health+"%";$("ammo").innerHTML=ammo+' <small>/ '+reserve+'</small>';$("reloadStatus").textContent=reloadTimer>0?"RELOADING...":"";$("weaponName").textContent=weapons[weaponIndex].name;$("mapName").textContent=(campaign?"LEVEL "+(currentLevel+1)+" / 5 · ":"")+maps[currentMap];$("objective").textContent=(campaign?"CAMPAIGN":"SURVIVAL")+" // SURVIVE "+totalWaves()+" WAVES";$("scopeStatus").textContent=aiming?scopes[scopeIndex]+"× SCOPE":"SCOPE "+scopes[scopeIndex]+"×";}
 function spawnWave(){
  for(let i=enemies.length-1;i>=0;i--)if(!enemies[i].alive)enemies.splice(i,1);
- const count=Math.min(5+wave*2,20);for(let i=0;i<count;i++){
+ const count=Math.min((campaign?3+currentLevel:5)+wave*2,20);for(let i=0;i<count;i++){
  let x=0,z=0,found=false;
  for(let t=0;t<60;t++){const a=Math.random()*Math.PI*2,d=18+Math.random()*23;x=playerRoot.position.x+Math.sin(a)*d;z=playerRoot.position.z+Math.cos(a)*d;if(!collides(x,z)&&enemies.every(e=>Vector3.Distance(e.root.position,new Vector3(x,0,z))>3)){found=true;break}}
- if(found)robot(x,z,wave%5===0&&i===0?3:wave>=3&&i%5===0?5:i%4===0?4:i%6===0?2:i%3===0?1:0)
+ if(found)robot(x,z,bossWave()&&!enemies.some(e=>e.alive&&e.type===3)?3:(wave>=3||campaign&&currentLevel>=3)&&i%5===0?5:i%4===0?4:i%6===0?2:i%3===0?1:0)
  }
- if(!enemies.some(e=>e.alive)){for(let i=0;i<32;i++){const a=i*Math.PI/16,x=playerRoot.position.x+Math.sin(a)*12,z=playerRoot.position.z+Math.cos(a)*12;if(!collides(x,z)){robot(x,z,4);break}}}
- toast(wave%5===0?"BOSS WAVE "+wave:"WAVE "+wave+" // INCOMING HOSTILES")
+ if(!enemies.some(e=>e.alive)){for(let i=0;i<32;i++){const a=i*Math.PI/16,x=playerRoot.position.x+Math.sin(a)*12,z=playerRoot.position.z+Math.cos(a)*12;if(!collides(x,z)){robot(x,z,bossWave()?3:4);break}}}
+ toast(bossWave()?"BOSS WAVE "+wave:"WAVE "+wave+" // INCOMING HOSTILES")
 }
-function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;buildMap(Number($<HTMLSelectElement>("mapSelect").value));weaponIndex=Number($<HTMLSelectElement>("weaponSelect").value);weapons.forEach((w,i)=>ammoState[i]={ammo:w.mag,reserve:w.reserve});scopeIndex=Number($<HTMLSelectElement>("scopeSelect").value);aiming=false;firstPerson=false;camera.fov=.93;applyCameraMode();buildGun();health=100;ammo=weapons[weaponIndex].mag;reserve=weapons[weaponIndex].reserve;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("newMission").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
+function start(){for(const e of enemies){if(e.alive){e.visual?.dispose();e.parts.forEach(p=>p.dispose());e.root.dispose()}}enemies.length=0;campaign=modeSelect.value==="campaign";currentLevel=Math.max(0,Math.min(campaign?unlocked:4,Number(mapSelect.value)||0));mapSelect.value=String(currentLevel);nextMission.classList.add("hidden");buildMap(currentLevel);weaponIndex=Number($<HTMLSelectElement>("weaponSelect").value);weapons.forEach((w,i)=>ammoState[i]={ammo:w.mag,reserve:w.reserve});scopeIndex=Number($<HTMLSelectElement>("scopeSelect").value);aiming=false;firstPerson=false;camera.fov=.93;applyCameraMode();buildGun();health=100;ammo=weapons[weaponIndex].mag;reserve=weapons[weaponIndex].reserve;kills=0;score=0;wave=1;spawnTimer=0;fireTimer=0;reloadTimer=0;playerRoot.position.set(0,0,0);yaw=0;pitch=0;keys.clear();heldFire=false;touchFiring=false;move.x=0;move.y=0;gameState="playing";$("menu").classList.add("hidden");$("newMission").classList.add("hidden");$("start").textContent="RESUME";spawnWave();updateUI();if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
 function pause(){if(gameState==="playing"){gameState="paused";heldFire=false;touchFiring=false;keys.clear();aiming=false;applyCameraMode();$("menu").classList.remove("hidden");$("start").textContent="RESUME GAME";$("newMission").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='GAME <em>PAUSED</em>';document.exitPointerLock?.()}else if(gameState==="paused"){gameState="playing";$("menu").classList.add("hidden");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}}
 function reload(){if(reloadTimer>0||ammo===weapons[weaponIndex].mag||reserve<=0||gameState!=="playing")return;reloadTimer=weapons[weaponIndex].reload;toast("RELOADING")}
 let audio:AudioContext|undefined;function playShot(){try{audio??=new AudioContext();if(audio.state==="suspended")void audio.resume();const t=audio.currentTime;const n=audio.createBuffer(1,Math.floor(audio.sampleRate*.12),audio.sampleRate);const data=n.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(data.length*.13));const source=audio.createBufferSource();source.buffer=n;const filter=audio.createBiquadFilter();filter.type="lowpass";filter.frequency.value=weaponIndex===2?850:1800;const gain=audio.createGain();gain.gain.value=.19;source.connect(filter).connect(gain).connect(audio.destination);source.start(t)}catch{}}
@@ -295,10 +317,12 @@ for(const e of enemies){
   if(ranged){const origin=r.add(new Vector3(0,1.4,0));const shot=MeshBuilder.CreateLines("enemy shot",{points:[origin,p.add(new Vector3(0,1.3,0))]},scene);shot.color=new Color3(1,.16,.06);shot.isPickable=false;setTimeout(()=>shot.dispose(),110);}
   const hit=MeshBuilder.CreateSphere("enemy attack flash",{diameter:.18,segments:6},scene);hit.position=r.add(new Vector3(Math.sin(e.root.rotation.y)*.65,1.4,Math.cos(e.root.rotation.y)*.65));hit.material=red;hit.isPickable=false;setTimeout(()=>hit.dispose(),120);
   health=Math.max(0,health-damage[e.type]);$("healthFill").animate([{filter:"brightness(3)"},{filter:"brightness(1)"}],{duration:250});
-  if(health===0){gameState="dead";heldFire=false;touchFiring=false;$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='MISSION <em>FAILED</em>';$("start").textContent="REDEPLOY SOLDIER";document.exitPointerLock?.()}
+  if(health===0){nextMission.classList.add("hidden");gameState="dead";heldFire=false;touchFiring=false;$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML='MISSION <em>FAILED</em>';$("start").textContent="REDEPLOY SOLDIER";document.exitPointerLock?.()}
  }
 }
-if(enemies.every(e=>!e.alive)){spawnTimer+=dt;if(spawnTimer>2.6){if(wave>=10){gameState="dead";heldFire=false;touchFiring=false;aiming=false;applyCameraMode();addCoins(150);$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML="MISSION <em>COMPLETE</em>";$("start").textContent="PLAY AGAIN";$("newMission").classList.remove("hidden");document.exitPointerLock?.();updateUI();return}wave++;spawnTimer=0;health=Math.min(100,health+25);reserve+=weapons[weaponIndex].mag*3;addCoins(25);spawnWave()}}
+if(enemies.every(e=>!e.alive)){spawnTimer+=dt;if(spawnTimer>2.6){if(wave>=totalWaves()){gameState="dead";heldFire=false;touchFiring=false;aiming=false;applyCameraMode();addCoins(campaign?missions[currentLevel].reward:150);
+if(campaign){unlocked=Math.max(unlocked,Math.min(4,currentLevel+1));if(currentLevel===4)completed=true;try{localStorage.setItem("ra-campaign-v1",JSON.stringify({unlocked,completed}))}catch{}refreshCampaign();if(currentLevel<4)nextMission.classList.remove("hidden")}
+$("menu").classList.remove("hidden");$("menu").querySelector("h1")!.innerHTML=campaign?(currentLevel===4?"CAMPAIGN <em>COMPLETE</em>":"LEVEL "+(currentLevel+1)+" <em>COMPLETE</em>"):"MISSION <em>COMPLETE</em>";$("start").textContent="PLAY AGAIN";$("newMission").classList.remove("hidden");document.exitPointerLock?.();updateUI();return}wave++;spawnTimer=0;health=Math.min(100,health+25);reserve+=weapons[weaponIndex].mag*3;addCoins(25);spawnWave()}}
 updateUI()}
 function applyCameraMode(){const visible=!firstPerson&&!aiming;if(soldierVisual){for(const n of playerRoot.getChildren())if(n.name==="soldier visual"&&n instanceof TransformNode)n.setEnabled(visible)}else for(const m of playerParts)m.setEnabled(visible);if(gunVisual){gunVisual.pivot.setEnabled(visible);for(const m of gunParts)m.setEnabled(false)}else for(const m of gunParts)m.setEnabled(visible);$("scopeOverlay").classList.toggle("hidden",!aiming);visualFov=aiming?2*Math.atan(Math.tan(.93/2)/scopes[scopeIndex]):.93}
 const ammoState=weapons.map(w=>({ammo:w.mag as number,reserve:w.reserve as number}));
