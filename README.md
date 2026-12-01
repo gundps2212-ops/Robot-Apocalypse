@@ -43,3 +43,20 @@ Run `npm run textures` again. The pinned ambientCG CC0 textures now include asph
 - Enlarged navigation grid and cached neighbor edges; wider view distance, vegetation and filmic tone mapping. Keep Auto quality on integrated graphics.
 - Run `npm install`, `npm run assets`, `npm run textures`, `npm run graphics:assets`, then `npm run desktop`. If art downloads fail, procedural fallbacks are available. Existing art licenses still apply.
 - This is an untested source update, not a compiled Windows release. Verify TypeScript build, map traversal, navigation, FPS, and asset availability locally. Commercial-quality photorealistic models, animation and terrain remain future work.
+
+## v0.10 realistic world
+
+This branch retains the Babylon.js game and its campaign; it is not a Unity conversion. The 480m city now has gently sculpted outskirts, level road corridors, elevation-aware characters, camera clearance, more varied building heights, stronger directional light, and terrain-following vegetation. Optional Poly Haven photo surfaces include diffuse, normal, roughness and ambient-occlusion maps; the original materials remain fallbacks. Buildings and characters still use the existing geometry and art pack.
+
+Install from this branch:
+
+```powershell
+npm install
+npm run assets
+npm run textures
+npm run graphics:assets
+npm run realistic:assets
+npm run desktop
+````
+
+Start with Auto quality. Press M for the map. For an optional Windows package after successful local testing, use npm run package:windows. The new source has not been built or played on Windows in this session; check asset downloads, terrain contact, lighting, enemy navigation and FPS. This is a graphics development update, not a verified BGMI-quality release. No BGMI assets are used.
