@@ -34,3 +34,12 @@ The pinned downloads and model rendering have not been tested on a physical targ
 - Poly Haven `tree_stump_01` — Rob Tuytel, CC0: https://polyhaven.com/a/tree_stump_01
 - Poly Haven `utility_box_01` — CC0: https://polyhaven.com/a/utility_box_01
 - GLB copies from pinned CC0-Public-Domain-Models archive: https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/77343cac874f06b73d16ad0063339df7c9ca254c . Downloads are validated for self-contained GLB format; runtime visual review remains pending.
+
+## v0.10 photo surfaces (optional)
+Assets from Poly Haven, CC0: https://polyhaven.com/license
+- https://polyhaven.com/a/worn_asphalt
+- https://polyhaven.com/a/cracked_concrete_wall
+- https://polyhaven.com/a/aerial_grass_rock
+- https://polyhaven.com/a/brick_wall_006
+
+The development-only installer retrieves files via the Poly Haven API with an application-specific User-Agent, checks JPEG headers, sizes and supplied MD5 hashes, and writes local textures. The packaged game does not need the API. See https://polyhaven.com/our-api. Downloads and runtime rendering have not been verified in this session.
